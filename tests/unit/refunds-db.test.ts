@@ -236,12 +236,37 @@ describe.skipIf(!testDatabaseUrl)("refunds (database, fake Stripe)", () => {
   it("two dialogs refunding at the same moment make one Stripe refund", async () => {
     const office = await person("ADMIN");
     const setup = await paidJob();
-    const results = await Promise.all([dialog(office, setup)("partial", 3_000), dialog(office, setup)("partial", 3_000)]);
-    expect(results.filter((result) => result.ok)).toHaveLength(1);
-    expect(results.find((result) => !result.ok)).toMatchObject({ ok: false, error: "unavailable", message: REFUND_MESSAGES.inFlight });
+    // Promise.all starts both commands, but the first can settle before the second reaches the job lock.
+    // Hold only the first answer until the other dialog finishes so a duplicate call still reaches the assertions.
+    const otherFinished = Promise.withResolvers<void>();
+    const refunds: RefundsApi = {
+      ...setup.stripe.api,
+      async create(params, options) {
+        const refund = await setup.stripe.api.create(params, options);
+        if (setup.stripe.calls.length === 1) await otherFinished.promise;
+        return refund;
+      },
+    };
+    const submit = () => dialog(office, setup, refunds)("partial", 3_000).finally(otherFinished.resolve);
+    const results = await Promise.all([submit(), submit()]);
+
     expect(setup.stripe.calls).toHaveLength(1);
     expect(setup.stripe.refunded(setup.intent)).toBe(3_000);
-    expect(await stored(setup.payment.id)).toMatchObject({ refundedCents: 3_000 });
+    expect(await stored(setup.payment.id)).toMatchObject({ status: "PARTIALLY_REFUNDED", refundedCents: 3_000 });
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    expect(results.find((result) => !result.ok)).toMatchObject({ ok: false, error: "unavailable", message: REFUND_MESSAGES.inFlight });
+    expect(await notices("payment.refunded", setup.job.id)).toHaveLength(1);
+  });
+
+  it("allows a new dialog to refund the same amount after the first refund settles", async () => {
+    const office = await person("ADMIN");
+    const setup = await paidJob();
+    expect(await dialog(office, setup)("partial", 3_000)).toEqual({ ok: true });
+    expect(await dialog(office, setup)("partial", 3_000)).toEqual({ ok: true });
+    expect(setup.stripe.calls).toHaveLength(2);
+    expect(setup.stripe.calls[0].key).not.toBe(setup.stripe.calls[1].key);
+    expect(setup.stripe.refunded(setup.intent)).toBe(6_000);
+    expect(await stored(setup.payment.id)).toMatchObject({ status: "PARTIALLY_REFUNDED", refundedCents: 6_000 });
   });
 
   describe("an answer lost, then a new dialog (or the same one after Stripe forgot the key)", () => {
