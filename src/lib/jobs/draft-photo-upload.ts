@@ -1,7 +1,11 @@
+import { isRetryDelay, tryAgainText } from "../rate-limit";
 import { uploadSignedPhoto } from "./draft-photo-browser";
 
 export class DraftPhotoUploadError extends Error {
-  constructor(readonly result: { error?: string; message?: string; retryAfter?: number }) { super(result.message ?? "We couldn't save that file. Try again."); }
+  constructor(readonly result: { status?: string; error?: string; message?: string; retryAfter?: number }) {
+    super(result.status === "rate-limited" && isRetryDelay(result.retryAfter)
+      ? `Too many tries. ${tryAgainText(result.retryAfter)}` : result.message ?? "We couldn't save that file. Try again.");
+  }
 }
 
 export async function uploadDraftPhotoFile(ownerId: string, postKey: string, file: File, signal: AbortSignal, progress: (fraction: number) => void): Promise<string> {

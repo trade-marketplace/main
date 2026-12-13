@@ -12,6 +12,7 @@ import { StatusPill } from "@/components/status/StatusPill";
 import { claimMessageHref } from "@/lib/claim-return";
 import { MESSAGE_ERRORS, messageDraftKey, type MessageResult, type MessagesData, type MessagesState } from "@/lib/problem-threads";
 import { markProblemThreadReadAction, openProblemThreadAction, sendProblemMessageAction } from "@/server/messages/actions";
+import { retryGuidance, UploadRateLimitError } from "@/lib/rate-limit";
 import { uploadSupportPhotoClient } from "@/lib/support-photo-upload";
 import styles from "./messages.module.css";
 import { MessageBubble } from "./MessageBubble";
@@ -138,7 +139,7 @@ function Composer({ viewerId, draftId, jobId, online, error, setError, onSend, u
     setUploading(true); setError("");
     try {
       for (const file of Array.from(selected)) { const path = await upload(jobId, file); requestKey.current = null; setPhotos(previous => previous.some(photo => photo.path === path) ? previous : [...previous, { path, name: file.name }]); }
-    } catch (error) { setError(error instanceof Error && error.message === "photo-too-large" ? "That photo is too large to send. Choose one under 4 MB." : "Your photo wasn’t uploaded. Try again."); }
+    } catch (error) { setError(error instanceof UploadRateLimitError ? error.message : error instanceof Error && error.message === "photo-too-large" ? "That photo is too large to send. Choose one under 4 MB." : "Your photo wasn’t uploaded. Try again."); }
     finally { setUploading(false); }
   }
   async function submit(event: FormEvent) {
@@ -147,7 +148,7 @@ function Composer({ viewerId, draftId, jobId, online, error, setError, onSend, u
     try {
       const result = await onSend({ text, requestKey: requestKey.current, photoPaths: photos.map(photo => photo.path) });
       if (result.ok) { edit(""); setPhotos([]); requestKey.current = null; area.current?.focus(); }
-      else setError(MESSAGE_ERRORS[result.error] ?? MESSAGE_ERRORS.unavailable);
+      else setError(retryGuidance(result, MESSAGE_ERRORS[result.error] ?? MESSAGE_ERRORS.unavailable));
     } catch { setError(MESSAGE_ERRORS.unavailable); }
     finally { setSending(false); }
   }

@@ -9,7 +9,7 @@ import { consumeForUser } from "@/server/rate-limit";
 export const POST = withRoleRoute(["CUSTOMER", "TRADIE"], async (viewer, request) => {
   if (Number(request.headers.get("content-length")) > 4.25 * 1024 * 1024) return Response.json({ error: "too-large" }, { status: 413 });
   const rate = await consumeForUser("upload", viewer.userId);
-  if (!rate.allowed) return Response.json({ error: "try-later" }, { status: 429 });
+  if (!rate.allowed) return Response.json({ error: "try-later", retryAfter: rate.retryAfter }, { status: 429 });
   try {
     const form = await request.formData(); const file = form.get("photo"); const jobId = z.uuid().parse(form.get("jobId"));
     if (!(file instanceof File)) return Response.json({ error: "invalid" }, { status: 400 });

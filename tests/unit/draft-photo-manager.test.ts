@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { DraftPhotoUploadError } from "@/lib/jobs/draft-photo-upload";
 import { DraftPhotoManager, type PhotoManagerDeps } from "@/lib/jobs/draft-photo-manager";
 import { photoDraftKey, prepareDraftPhoto, resizedDimensions, type StoredDraftPhoto } from "@/lib/jobs/draft-photo-browser";
 
@@ -102,6 +103,20 @@ describe("draft photo lifecycle", () => {
     const { manager } = await fixture(); manager.add(Array.from({ length: 6 }, (_, index) => file(`${index}.jpg`))); await done(manager);
     manager.remove(manager.getSnapshot().photos[0].id); manager.add([file("replacement.jpg")]); await done(manager); manager.undo();
     expect(manager.getSnapshot().photos).toHaveLength(6); expect(manager.getSnapshot().problems[0]).toContain("up to 6");
+  });
+  it("shows the upload wait and keeps the selected file for retry", async () => {
+    const upload = vi.fn().mockRejectedValueOnce(new DraftPhotoUploadError({ status: "rate-limited", retryAfter: 121 })).mockResolvedValue("saved");
+    const { manager } = await fixture({ upload }, "owner");
+    const source = file();
+    manager.add([source]);
+    await done(manager);
+    const state = manager.getSnapshot();
+    expect(state.problems).toContain("Too many tries. Try again in 3 minutes.");
+    expect(state.photos[0]).toMatchObject({ status: "failed", file: source });
+    manager.retry(state.photos[0].id);
+    await done(manager);
+    expect(manager.getSnapshot().photos[0]).toMatchObject({ status: "done", path: "saved" });
+    expect(manager.getSnapshot().problems).toEqual([]);
   });
   it("quota failures retain the File for Retry and never claim that persistence succeeded", async () => {
     let blocked = true; const { manager } = await fixture({ write: async () => { if (blocked) throw new Error("Quota exceeded"); } });

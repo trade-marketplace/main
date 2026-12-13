@@ -27,6 +27,29 @@ test("keyboard fills both fields, sends, and offline preserves its draft",async(
  await subject.focus();await page.keyboard.type("Account question");await expect(send).toHaveAttribute("aria-disabled","true");await page.keyboard.press("Tab");await expect(message).toBeFocused();await page.keyboard.type("Can you help me with my account?");await expect(send).not.toHaveAttribute("aria-disabled","true");
  await context.setOffline(true);await expect(send).toHaveAttribute("aria-disabled","true");await expect(message).toHaveValue("Can you help me with my account?");await context.setOffline(false);await expect(send).not.toHaveAttribute("aria-disabled","true");await send.press("Enter");await expect(page.getByRole("heading",{name:"Account question",exact:true})).toBeVisible();
 });
+test("a limited support send shows the actual wait and retries the same draft by keyboard", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${preview}/dev/components/support-start?state=retry-limit`);
+  await settle(page);
+  const subject = page.getByRole("textbox", { name: "Subject", exact: true });
+  const message = page.getByRole("textbox", { name: "Message", exact: true });
+  const title = "Help changing my address", body = "How do I update a saved address?";
+  await subject.fill(title);
+  await message.fill(body);
+  await page.getByRole("button", { name: "Send", exact: true }).press("Enter");
+
+  const notice = page.getByRole("alert").filter({ hasText: "Too many messages. Try again in 3 minutes." });
+  await expect(notice).toBeVisible();
+  await expect(subject).toHaveValue(title);
+  await expect(message).toHaveValue(body);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expectNoA11yViolations(page);
+  await notice.getByRole("button", { name: "Try again" }).press("Enter");
+  await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+  await expect(page.getByRole("log").getByText(body, { exact: true })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+});
+
 test("a failed send retries the same draft and a list remains readable offline",async({page,context})=>{
  await page.goto(`${preview}/dev/components/support-start?state=error`);await page.getByRole("button",{name:"Try again",exact:true}).press("Enter");await expect(page.getByRole("heading",{name:"Account question",exact:true})).toBeVisible();
  await page.goto(`${preview}/dev/components/support-start?state=list`);await context.setOffline(true);await expect(page.getByRole("main").getByText("You’re offline.",{exact:true})).toBeVisible();await expect(page.getByRole("link",{name:/Account question/})).toBeVisible();await context.setOffline(false);

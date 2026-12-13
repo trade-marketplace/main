@@ -1,3 +1,5 @@
+import { isRetryDelay, UploadRateLimitError } from "./rate-limit";
+
 export async function uploadSupportPhotoClient(jobId: string, file: File) {
   // Vercel's function request limit is 4.5 MB, including multipart framing. Keep margin and resize common
   // camera pictures before sending; #96 still validates and re-encodes every byte on the server.
@@ -14,6 +16,12 @@ export async function uploadSupportPhotoClient(jobId: string, file: File) {
   const form = new FormData(); form.set("jobId", jobId); form.set("photo", file);
   const response = await fetch("/api/messages/photos", { method: "POST", body: form });
   if (response.status === 413) throw new Error("photo-too-large");
+  if (response.status === 429) {
+    const result = await response.json().catch(() => null);
+    if (result?.error === "try-later" && isRetryDelay(result.retryAfter)) {
+      throw new UploadRateLimitError(result.retryAfter);
+    }
+  }
   if (!response.ok) throw new Error("upload-failed");
   const result = await response.json();
   if (typeof result.path !== "string") throw new Error("upload-failed");
