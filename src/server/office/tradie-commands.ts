@@ -31,8 +31,17 @@ export async function decideTradie(db: PrismaClient, actor: { userId: string }, 
       if (input.kind === "approve" && (!before.expiresOn || before.expiresOn.toISOString().slice(0, 10) < licenceToday(now))) throw new DecisionError("expiry");
       const after = await tx.licence.update({ where: { id: before.id }, data: { status: input.kind === "approve" ? "VERIFIED" : "REJECTED", checkedAt: now, checkedById: actor.userId, rejectionReason: input.kind === "reject" ? input.reason : null } });
       const action = input.kind === "approve" ? "licence.verified" : "licence.rejected";
-      await createAudit(tx)(actor, action, { type: "licences", id: before.id }, { status: before.status, checkedAt: before.checkedAt, checkedById: before.checkedById, rejectionReason: before.rejectionReason }, { status: after.status, checkedAt: after.checkedAt, checkedById: after.checkedById, rejectionReason: after.rejectionReason }, input.note);
-      await createNotify(tx)(action, [input.userId], { eventId: `${action}:${before.id}:${input.version}` });
+      // Keep the reviewed version in the immutable audit. Only opaque record ids belong in the inbox.
+      const audit = await createAudit(tx)(actor, action, { type: "licences", id: before.id }, {
+        status: before.status, checkedAt: before.checkedAt, checkedById: before.checkedById, rejectionReason: before.rejectionReason,
+        ...(input.kind === "approve" ? { reviewVersion: input.version, updatedAt: before.updatedAt } : {}),
+      }, {
+        status: after.status, checkedAt: after.checkedAt, checkedById: after.checkedById, rejectionReason: after.rejectionReason,
+      }, input.note);
+      await createNotify(tx)(action, [input.userId], {
+        eventId: `${action}:${before.id}:${input.version}`,
+        payload: input.kind === "approve" ? { licenceId: before.id, approvalId: audit.id } : {},
+      });
     });
     return { ok: true };
   } catch (error) {
