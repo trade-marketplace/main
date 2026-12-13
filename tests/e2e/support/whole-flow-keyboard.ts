@@ -37,7 +37,10 @@ export async function auditHandoff(page: Page) {
     await page.evaluate(() => document.fonts.ready);
     const where = `${new URL(page.url()).pathname} at ${width}px`;
     await expect(page.getByRole("heading", { level: 1 }), where).toHaveAccessibleName(/\S/);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), where).toBe(true);
+    // Responsive navigation can still be settling after the viewport change. Persistent overflow must fail.
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth), {
+      message: where, timeout: 2_000,
+    }).toBeLessThanOrEqual(0);
     await expectNoA11yViolations(page);
   }
   await page.setViewportSize(original);
