@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import type { JobStatus, PrismaClient, Role } from "@/generated/prisma/client";
 import { notificationId } from "@/server/notifications/notify";
+import { loadJobPing, nextJobPing } from "@/server/jobs/job-ping";
 import { jobPingQuietHours, jobPings } from "@/server/scheduler/job-pings";
 import { testDatabaseUrl, useTestSchema } from "../support/test-db";
 
@@ -52,7 +53,7 @@ describe.skipIf(!testDatabaseUrl)("ready-to-claim pings (database)", () => {
     await db().workerTrade.create({ data: { userId: id, trade: "OTHER" } });
     return id;
   }
-  async function job(options: { status?: "BOOKABLE" | "QUOTE_BOUNTY"; entered?: Date; electrical?: boolean } = {}) {
+  async function job(options: { status?: "BOOKABLE" | "QUOTE_BOUNTY" | "REVIEW"; entered?: Date; electrical?: boolean } = {}) {
     const status = options.status ?? "BOOKABLE";
     const created = await db().job.create({ data: {
       customerId: await person(), category: options.electrical ? "ELECTRICAL" : "OTHER", status,
@@ -84,14 +85,52 @@ describe.skipIf(!testDatabaseUrl)("ready-to-claim pings (database)", () => {
     expect(await run()).toMatchObject({ due: 0, done: 0, failed: 0 });
     const rows = await db().notification.findMany();
     expect(rows).toHaveLength(1);
-    const enteredAt = (rows[0].payload as { enteredAt: string }).enteredAt;
+    const enteredAt = new Date(NOW.getTime() - HOUR).toISOString();
     expect(rows[0]).toMatchObject({ id: notificationId(`job-ping:BOOKABLE:${created.id}:${enteredAt}`, userId), userId, type: "job.ready_to_claim", payload: { jobId: created.id, jobNumber: created.jobNumber } });
-    // Ids and when it entered the status only: never a price.
-    expect(Object.keys(rows[0].payload as object).sort()).toEqual(["enteredAt", "jobId", "jobNumber"]);
+    expect(Object.keys(rows[0].payload as object).sort()).toEqual(["jobId", "jobNumber"]);
     expect(rows[0].channelsSent).not.toContain("PUSH");
     expect(rows[0].channelsSent).not.toContain("EMAIL");
     expect(await db().notification.count({ where: { userId: created.customerId } })).toBe(0);
     expect(await db().auditLog.count({ where: { action: "job.pings_sent", createdAt: { gte: testStarted }, recordId: created.id, after: { path: ["status"], equals: "BOOKABLE" } } })).toBe(1);
+  });
+
+  it("shows only worker earnings, checks the current worker, and retires a skipped ping without touching the job", async () => {
+    const userId = await worker(), created = await job({status: "REVIEW", entered: new Date(NOW.getTime() - 2 * HOUR)});
+    await db().jobPricing.create({ data: { jobId: created.id, workerRateCents: 6000, minMinutes: 60, holidayPayBps: 800,
+      onCostBps: 2000, marginBps: 2000, gstBps: 1500, minutes: 60, materialsCents: 0,
+      workerGrossCents: 6000, holidayPayCents: 480, onCostCents: 1000, marginCents: 2000, gstCents: 1500 } });
+    await db().job.update({ where: { id: created.id }, data: { status: "BOOKABLE", priceCents: 12000 } });
+    await db().jobStatusHistory.updateMany({ where: { jobId: created.id, toStatus: "BOOKABLE" }, data: { createdAt: new Date(NOW.getTime() - HOUR) } });
+    await run();
+    const alert = await nextJobPing(db(), userId, NOW);
+    expect(alert).toMatchObject({ jobId: created.id, earnCents: 6480, endsAt: NOW.getTime() + 23 * HOUR, bounty: false });
+    expect(Object.keys(alert!).sort()).toEqual(["bounty", "distanceKm", "earnCents", "endsAt", "id", "jobId", "jobNumber", "sentAt", "suburb", "title", "trade"]);
+    expect(await loadJobPing(db(), created.customerId, alert!.id, NOW)).toBeNull();
+    expect(await loadJobPing(db(), userId, alert!.id, new Date(NOW.getTime() + 9 * HOUR))).toBeNull();
+    await db().workerProfile.update({ where: { userId }, data: { available: false } });
+    expect(await nextJobPing(db(), userId, NOW)).toBeNull();
+    await db().workerProfile.update({ where: { userId }, data: { available: true } });
+    await db().notification.update({ where: { id: alert!.id }, data: { readAt: NOW } });
+    expect(await nextJobPing(db(), userId, NOW)).toBeNull();
+    expect(await db().job.findUnique({ where: { id: created.id } })).toMatchObject({ status: "BOOKABLE" });
+  });
+
+  it("uses the office bounty amount and expiry, then refuses a superseded entry", async () => {
+    const userId = await worker(), created = await job({ status: "QUOTE_BOUNTY" });
+    await db().settings.update({ where: { id: 1 }, data: { bountyAmountCents: 3700, bountyExpiryHours: 4 } });
+    await run();
+    const alert = await nextJobPing(db(), userId, NOW);
+    expect(alert).toMatchObject({ bounty: true, earnCents: 3700, endsAt: NOW.getTime() + 3 * HOUR });
+    expect(await loadJobPing(db(), userId, alert!.id, new Date(NOW.getTime() + 3 * HOUR))).toBeNull();
+    await db().jobStatusHistory.create({ data: { jobId: created.id, toStatus: "QUOTE_BOUNTY", createdAt: NOW } });
+    expect(await nextJobPing(db(), userId, NOW)).toBeNull();
+  });
+
+  it("counts identifier-only notifications toward the ten-ping cap", async () => {
+    const userId = await worker();
+    for (let i = 0; i < 11; i++) await job();
+    expect(await run()).toMatchObject({ done: 11, failed: 0 });
+    expect(await db().notification.count({ where: { userId } })).toBe(10);
   });
 
   it.each(["unavailable", "paused", "outside", "wrong-trade"])("does not ping an %s tradie", async reason => {

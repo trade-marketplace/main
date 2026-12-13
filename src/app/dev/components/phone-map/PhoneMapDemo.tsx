@@ -3,6 +3,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/Button";
 import { Banner } from "@/components/overlays/Banner";
+import { JobPingCard } from "@/components/jobs/JobPingCard";
+import pingStyles from "@/components/jobs/job-ping.module.css";
 import { BoardMap } from "@/components/jobs/BoardMap";
 import { PhoneMap } from "@/components/jobs/PhoneMap";
 import { PHONE_MAP_STATES } from "@/lib/phone-map";
@@ -26,6 +28,9 @@ export function PhoneMapDemo({board,query:initialQuery,state:initialState,failSa
   onRetry={()=>setState("peek")} saveAvailable={async available=>{setCalls(value=>value+1);await new Promise(resolve=>setTimeout(resolve,120));return failSave?{ok:false,error:"unavailable"}:{ok:true,snapshot:{available,paused:false,baseSuburb:"Invercargill",point:board.meta.map!.workArea.centre,radiusKm:12,trades:["OTHER"]}};}}/>;
  if(state==="grid")return <section className={styles.grid}><h1>Jobs near you</h1><Link href={"/dev/components/phone-map?state=peek&kind="+query.kind}>Map</Link>{cards.map(card=><Link key={card.id} href={"/dev/components/phone-map?state=detail&job="+card.id+"&back="+encodeURIComponent("/dev/components/phone-map?state=grid&kind="+query.kind)}>{card.title}</Link>)}</section>;
  return <>{banner&&<><Button onClick={()=>setShowBanner(value=>!value)}>{showBanner?"Hide setup notice":"Show setup notice"}</Button>{showBanner&&<Banner tone="info">Finish setup (4/6)</Banner>}</>}<div className={styles.desktop}><h1>Jobs near you</h1><BoardMap cards={cards} counts={counts} query={query} config={board.meta.map} ownerId={board.meta.ownerId} serverNow={Date.parse(board.before)} onKindChange={changeKind} previewState="ready"/></div>
- <div className={styles.phone}>{state==="a-gallery"?<div className={styles.gallery}><h1>Phone map states</h1>{PHONE_MAP_STATES.map(example=><section key={example}><h2>{example}</h2>{show(example,true)}</section>)}</div>:show(state)}</div>
+ <div className={styles.phone}>{state==="a-gallery"?<div className={styles.gallery}><h1>Phone map states</h1>{PHONE_MAP_STATES.map(example=><section key={example}><h2>{example}</h2>{show(example,true)}</section>)}</div>:state.startsWith("ping-")?<div id="board-cards" tabIndex={-1} className={pingStyles.container}>
+   <JobPingCard ownerId={board.meta.ownerId} cards={cards} preview={state} back={back()}/>
+   {show(state)}
+ </div>:show(state)}</div>
  <output className={styles.srOnly} aria-label="Availability calls">{calls}</output></>;
 }

@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { browserPushReceiverAction } from "@/server/notifications/push-actions";
 import { PUSH_ENABLED_EVENT, PUSH_WORKER_PATH } from "@/lib/browser-push";
-import { displayPriceReady } from "@/lib/push-display";
+import { displayBrowserPush } from "@/lib/push-display";
 
 /** Only an already opted-in browser loads messaging. Every message still needs a fresh server display claim. */
 export function BrowserPushReceiver() {
@@ -19,13 +19,13 @@ export function BrowserPushReceiver() {
         const result = await browserPushReceiverAction();
         if (!active || request !== sequence) return;
         const nextOwner = "status" in result && result.status === "ready" ? result.ownerId : null;
-        if (owner.current && owner.current !== nextOwner) for (const notification of await registration.getNotifications()) if (notification.tag.startsWith("trade-price:")) notification.close();
+        if (owner.current && owner.current !== nextOwner) for (const notification of await registration.getNotifications()) if (notification.tag.startsWith("trade-price:") || notification.tag.startsWith("trade-ping:")) notification.close();
         owner.current = nextOwner;
         if (!("status" in result) || result.status !== "ready") return;
         const [{ initializeApp, getApps }, { getMessaging, onMessage, isSupported }] = await Promise.all([import("firebase/app"), import("firebase/messaging")]);
         if (!active || request !== sequence || !await isSupported()) return;
         const app = getApps().find(value => value.name === "trade-push") ?? initializeApp(result.config, "trade-push");
-        stop = onMessage(getMessaging(app), payload => { void displayPriceReady(registration, payload.data?.deliveryId).catch(() => {}); });
+        stop = onMessage(getMessaging(app), payload => { void displayBrowserPush(registration, payload.data?.deliveryId).catch(() => {}); });
       } catch { /* Optional push never blocks navigation or the durable in-app inbox. */ }
     };
     const refresh = () => { void initialize(); }; void initialize();

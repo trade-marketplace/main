@@ -3,7 +3,7 @@ import { JWT } from "google-auth-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { firebaseCredentials, firebaseWebConfig } from "@/server/notifications/push-config";
 import { firebasePushSender } from "@/server/notifications/firebase-provider";
-import { displayPriceReady } from "@/lib/push-display";
+import { displayBrowserPush, pushDestination } from "@/lib/push-display";
 import { shouldOfferBrowserPush, type BrowserPushStatus } from "@/lib/browser-push";
 
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
@@ -74,17 +74,24 @@ describe("foreground/background display protocol", () => {
     vi.stubGlobal("location", { origin: "https://trademarketplace.nz" });
     const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ title: "Price ready", body: "TM-1042", href: `/jobs/${id}`, tag: `trade-price:${id}` })).mockResolvedValueOnce(new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", fetcher); const showNotification = vi.fn(async () => {});
-    await displayPriceReady({ showNotification }, id); await displayPriceReady({ showNotification }, id);
+    await displayBrowserPush({ showNotification }, id); await displayBrowserPush({ showNotification }, id);
     expect(showNotification).toHaveBeenCalledTimes(1); expect(fetcher).toHaveBeenCalledWith(`/api/notifications/push/${id}/display`, expect.objectContaining({ method: "POST", credentials: "same-origin" }));
+  });
+  it("accepts only the same-origin queued-ping map destination", () => {
+    const origin = "https://trademarketplace.nz";
+    expect(pushDestination("/jobs?view=map", origin)?.href).toBe(origin + "/jobs?view=map");
+    for (const href of ["//example.test/jobs?view=map", "/jobs", "/jobs?view=list", "/jobs?view=map&next=/admin", "/jobs?view=map#other"]) {
+      expect(pushDestination(href, origin)).toBeNull();
+    }
   });
   it("rejects cross-origin or unrelated navigation and refuses an unauthenticated response", async () => {
     vi.stubGlobal("location", { origin: "https://trademarketplace.nz" });
     const showNotification = vi.fn(async () => {});
     for (const href of [`https://example.test/jobs/${id}`, "/admin", `/jobs/${id}?posted=1`]) {
       vi.stubGlobal("fetch", vi.fn(async () => Response.json({ title: "Price ready", body: "TM-1042", href, tag: "tag" })));
-      await displayPriceReady({ showNotification }, id);
+      await displayBrowserPush({ showNotification }, id);
     }
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 401 }))); await displayPriceReady({ showNotification }, id);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 401 }))); await displayBrowserPush({ showNotification }, id);
     expect(showNotification).not.toHaveBeenCalled();
   });
 });

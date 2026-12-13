@@ -10,16 +10,17 @@ import { browserPushStatusAction, prepareBrowserPushAction, registerBrowserPushA
 import { useOptionalSessionExpired } from "@/components/auth/SessionExpired";
 import styles from "./posted-job.module.css";
 
-export function PushOptIn({ ownerId, config, previewState }: { ownerId: string; config: FirebaseWebConfig | null; previewState?: PushCardState }) {
+export function PushOptIn({ ownerId, config, previewState, audience = "customer" }: { audience?: "customer" | "tradie"; ownerId: string; config: FirebaseWebConfig | null; previewState?: PushCardState }) {
   const titleId = useId();
   const [state, setState] = useState<PushCardState>(previewState ?? "loading"); const [hidden, setHidden] = useState(false);
   const [retry, setRetry] = useState(0);
   const pending = useRef(false); const entered = useRef(false); const prompted = useRef(false); const session = useOptionalSessionExpired();
-  const onceKey = `posted-notification-card:${ownerId}`;
-  const dismissedKey = `posted-notification-dismissed:${ownerId}`, consentedKey = `posted-notification-consented:${ownerId}`;
+  const scope = audience === "tradie" ? "job-ping" : "posted";
+  const onceKey = `${scope}-notification-card:${ownerId}`;
+  const dismissedKey = `${scope}-notification-dismissed:${ownerId}`, consentedKey = `${scope}-notification-consented:${ownerId}`;
   const enter = useEffectEvent(async (active: () => boolean) => {
     if (previewState || entered.current) return; entered.current = true;
-    if (onceStore.hasRun(dismissedKey)) { setHidden(true); return; }
+    if (audience === "customer" && onceStore.hasRun(dismissedKey)) { setHidden(true); return; }
     if (!config) { setState("unavailable"); return; }
     if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) { setState("unsupported"); return; }
     let result;
@@ -27,7 +28,7 @@ export function PushOptIn({ ownerId, config, previewState }: { ownerId: string; 
     if (!active()) return;
     if (session?.check(result, { resend: () => { entered.current = false; setState("loading"); setRetry(value => value + 1); } })) return;
     if (!("status" in result) || result.status === "unavailable") { setState("unavailable"); return; }
-    if (!shouldOfferBrowserPush({ asked: onceStore.hasRun(onceKey), dismissed: false, consented: onceStore.hasRun(consentedKey) || onceStore.hasRun(`posted-notification-enabled:${ownerId}`), permission: Notification.permission, status: result.status })) { setHidden(true); return; }
+    if (!shouldOfferBrowserPush({ asked: audience === "customer" && onceStore.hasRun(onceKey), dismissed: false, consented: onceStore.hasRun(consentedKey) || onceStore.hasRun(`${scope}-notification-enabled:${ownerId}`), permission: Notification.permission, status: result.status })) { setHidden(true); return; }
     onceStore.claim(onceKey);
     setState(Notification.permission === "denied" ? "denied" : "ready");
   });
@@ -68,7 +69,7 @@ export function PushOptIn({ ownerId, config, previewState }: { ownerId: string; 
   if (hidden) return null;
   const notice = state === "denied" ? PUSH_NOTICE.denied : state === "unavailable" || state === "unsupported" ? PUSH_NOTICE.unavailable : state === "error" ? PUSH_NOTICE.error : null;
   return <section className={styles.optIn} aria-labelledby={titleId}>
-    <h2 id={titleId}><Icon name="notifications_active" decorative />Get a ping when it’s ready?</h2>
+    <h2 id={titleId}><Icon name="notifications_active" decorative />{audience === "tradie" ? "Get pinged about jobs near you?" : "Get a ping when it’s ready?"}</h2>
     <p>Browser notifications. You can turn them off any time.</p>
     {state === "loading" ? <div role="status" aria-label="Loading notifications"><Skeleton height={40} /></div> : state === "enabled" ? <Banner tone="good" title="Notifications are on." live /> : <>
       {notice && <Banner tone={state === "error" ? "alert" : "info"} live>{notice}</Banner>}

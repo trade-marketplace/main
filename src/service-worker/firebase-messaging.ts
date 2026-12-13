@@ -1,6 +1,6 @@
 import { initializeApp, type FirebaseOptions } from "firebase/app";
 import { getMessaging, onBackgroundMessage } from "firebase/messaging/sw";
-import { displayPriceReady } from "../lib/push-display";
+import { displayBrowserPush, pushDestination } from "../lib/push-display";
 
 type WorkerEvent = { notification?: Notification; data?: unknown; waitUntil(task: Promise<unknown>): void };
 type WorkerContext = {
@@ -15,8 +15,8 @@ const scope = globalThis as unknown as WorkerContext;
 scope.addEventListener("notificationclick", event => {
   const href = event.notification?.data?.href; event.notification?.close();
   if (typeof href !== "string") return;
-  const target = new URL(href, scope.location.origin);
-  if (target.origin !== scope.location.origin || !/^\/jobs\/[\da-f-]{36}$/i.test(target.pathname) || target.search || target.hash) return;
+  const target = pushDestination(href, scope.location.origin);
+  if (!target) return;
   event.waitUntil(scope.clients.matchAll({ type: "window", includeUncontrolled: true }).then(clients => {
     const existing = clients.find(client => client.url === target.href);
     return existing ? existing.focus() : scope.clients.openWindow(target.href);
@@ -24,5 +24,5 @@ scope.addEventListener("notificationclick", event => {
 });
 if (scope.__TRADE_FIREBASE_CONFIG__) {
   const messaging = getMessaging(initializeApp(scope.__TRADE_FIREBASE_CONFIG__));
-  onBackgroundMessage(messaging, payload => displayPriceReady(scope.registration, payload.data?.deliveryId).catch(() => {}));
+  onBackgroundMessage(messaging, payload => displayBrowserPush(scope.registration, payload.data?.deliveryId).catch(() => {}));
 }

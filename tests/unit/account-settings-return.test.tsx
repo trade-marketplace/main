@@ -23,6 +23,7 @@ vi.mock("@/server/notifications/preference-actions", () => ({ loadPreferencesAct
 vi.mock("@/components/account/TradesLicences", () => ({ TradesLicences: () => null, TradesLoading: () => null }));
 vi.mock("@/components/account/PayrollSettings", () => ({ PayrollSettings: () => null, PayrollLoadError: () => null, PayrollLoading: () => null }));
 vi.mock("@/components/account/NotificationPreferences", () => ({ NotificationPreferences: () => null, PreferencesLoading: () => null }));
+vi.mock("@/components/jobs/PushOptIn", () => ({ PushOptIn: () => null }));
 vi.mock("@/components/account/WorkArea", () => ({ WorkArea: () => null }));
 
 describe("account settings board return", () => {
