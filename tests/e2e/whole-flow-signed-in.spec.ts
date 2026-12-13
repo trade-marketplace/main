@@ -84,6 +84,8 @@ test.describe("one real job, from posting to queued payroll", () => {
         await office.goto(`${app}/admin`);
         const row = office.getByRole("table", { name: "To price", exact: true }).getByRole("row").filter({ hasText: title });
         const price = row.getByRole("link", { name: "Price it", exact: true });
+        // The office queue streams in after navigation. Choose the route only once its action is visible.
+        await expect(row.getByRole("link", { name: /^(Price it|Open)$/ })).toBeVisible();
         if (await price.count()) await price.click();
         else {
           await row.getByRole("link", { name: "Open", exact: true }).click();
