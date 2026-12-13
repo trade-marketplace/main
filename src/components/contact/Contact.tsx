@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/Button";
 import { Icon } from "@/components/Icon";
@@ -29,6 +29,7 @@ import styles from "./contact.module.css";
 const HONEYPOT = "website";
 
 type Props = {
+  introduction?: ReactNode;
   submit: (form: FormData) => Promise<ContactResult>;
   /** Signed-in people: their address is filled in and "the job page" links to where their app starts. */
   email?: string;
@@ -46,7 +47,7 @@ const FIELD_ERRORS: Record<ContactField, string> = {
   message: "Enter your message.",
 };
 
-export function Contact({ submit, email: knownEmail = "", jobsHref, boardReturnHref, initialState = "empty", initialMessage = "" }: Props) {
+export function Contact({ introduction, submit, email: knownEmail = "", jobsHref, boardReturnHref, initialState = "empty", initialMessage = "" }: Props) {
   const [state, setState] = useState<ContactState>(initialState);
   const [topic, setTopic] = useState<string>(DEFAULT_CONTACT_TOPIC);
   const [email, setEmail] = useState(knownEmail || (initialState === "empty" ? "" : "sarah@email.co.nz"));
@@ -90,9 +91,10 @@ export function Contact({ submit, email: knownEmail = "", jobsHref, boardReturnH
 
   return <section className={`${styles.page} tm-anim-rise`}>
     <div className={styles.wrap}>
-      <h1 className={styles.title}>Get in touch</h1>
+      {introduction ?? <h1 className={styles.title}>Get in touch</h1>}
       <form className={styles.card} aria-label="Contact" method="post" onSubmit={send} noValidate>
         <div className={styles.fields}>
+          {introduction && <h2 className={styles.formTitle}>Get in touch</h2>}
           <SelectField ref={topicRef} label="What’s it about?" name="topic" value={topic} disabled={sending}
             error={field === "topic" ? FIELD_ERRORS.topic : undefined}
             onChange={(event) => { setTopic(event.target.value); edit(); }}>
@@ -119,7 +121,7 @@ export function Contact({ submit, email: knownEmail = "", jobsHref, boardReturnH
           </p>
         </div>
       </form>
-      <nav aria-labelledby="contact-help" className={styles.help}>
+      {!introduction && <nav aria-labelledby="contact-help" className={styles.help}>
         {boardReturnHref && <TextLink href={boardReturnHref}>Back to jobs</TextLink>}
         <h2 id="contact-help" className={styles.helpTitle}>Help centre</h2>
         <ul className={styles.helpList}>
@@ -129,7 +131,7 @@ export function Contact({ submit, email: knownEmail = "", jobsHref, boardReturnH
             </Link>
           </li>)}
         </ul>
-      </nav>
+      </nav>}
     </div>
   </section>;
 }

@@ -22,3 +22,4 @@
   .page { padding: var(--trade-space-8) 0 var(--trade-space-10); }
   .card { padding: var(--trade-space-5); }
 }
+.formTitle { margin: 0; font-family: var(--trade-font-heading); font-variation-settings: var(--trade-display-axes); font-weight: 900; font-size: var(--trade-fs-heading); line-height: var(--trade-lh-heading); }
