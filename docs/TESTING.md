@@ -140,6 +140,33 @@ is, a link explaining the fix, and the element.
 
 `tests/e2e/a11y-helper.spec.ts` proves the helper really fails on a broken page, so keep it passing.
 
+### Keyboard and screen reader checks for a signed-in job
+
+The whole job flow above uses Tab to reach each action, including the file pickers. It checks keyboard focus, names
+and roles, then checks the main heading, page width and axe results at all five sizes at key points. The privacy
+checks also inspect the accessibility tree for prices hidden from sight.
+
+For the manual pass, use a disposable test setup and a screen reader such as VoiceOver with Safari or NVDA with
+Chrome. Record the reader and browser versions in the PR. Use separate browser profiles for the three roles.
+Keep the payment step on the local simulated event described above.
+
+1. **Customer** — Post a job. Listen for the job type, photo upload, address suggestions and selected time windows.
+   Confirm the posted heading and follow “View my job”.
+2. **Office** — Find the job in “To price”. Check that the reader announces row context, Hours, Materials and the
+   confirmation dialog. Escape should restore focus to the send button. Open it again and confirm.
+3. **Customer** — Accept the price and check the checkout total. Return to the job after the payment fixture runs.
+   Check that the reader never announces worker earnings.
+4. **Tradie** — Find the job, check that the address stays private before claiming, claim it and book a window.
+   Send an update, add completion evidence and submit for sign-off. Check for spoken feedback after each action
+   and confirm that the reader never announces the customer price.
+5. **Customer** — Inspect a photo, dismiss it with Escape and check that focus returns to its trigger. Open the
+   certificate, select stars with the arrow keys, choose a tag and sign off.
+6. **Tradie** — Check that My work and Earnings announce the queued payout and that closing the payroll dialog
+   returns focus to its trigger.
+
+Axe and the browser accessibility tree cannot verify what a particular screen reader speaks. Report any missed
+announcements or unreachable controls with the role, route and keys used.
+
 ## Screenshots on UI PRs
 
 Matt reviews screens from pictures (AGENTS.md §3), and agents can't drag images into a PR. So CI takes them:
