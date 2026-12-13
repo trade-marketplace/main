@@ -3,6 +3,7 @@ import pg from "pg";
 import { expect, test } from "@playwright/test";
 import { startAuthStub, sessionCookies } from "../../scripts/screenshots/auth-stub";
 import { expectNoA11yViolations } from "./support/a11y";
+import { waitForPageSettled } from "./support/page-settled";
 import { VIEWPORTS } from "./support/viewports";
 const preview = process.env.SAVED_ADDRESS_PREVIEW_URL || process.env.POSTED_PREVIEW_E2E_URL || "http://127.0.0.1:3101";
 const states = ["where-saved", "where-saved-other", "where-saved-typed", "where-no-saved", "where-saved-loading", "where-saved-error", "where-saved-load-error", "where-saved-offline", "where-saved-review", "where-saved-posted"];
@@ -22,14 +23,25 @@ for (const viewport of VIEWPORTS) test(`saved address states at ${viewport.width
   });
 });
 test("keyboard chooses a different saved address, Some­where else restores search, and retry/offline preserve the choice", async ({ page, context }) => {
+  const title = "Post a job (dev) | Trade Marketplace";
   await page.goto(`${preview}/dev/components/post-job?state=where-saved`);
+  await expect(page).toHaveTitle(title);
   const home = page.getByRole("radio", { name: /Home/ }), rental = page.getByRole("radio", { name: /Rental/ });
   await home.focus(); await home.press("ArrowDown"); await expect(rental).toBeChecked();
   await page.getByRole("button", { name: "Next", exact: true }).press("Enter"); await expect(page.getByRole("heading", { name: "All good?", exact: true })).toBeVisible(); await expect(page.getByRole("region", { name: "Where and when", exact: true })).toContainText("24 Example Street");
   await page.getByRole("main").getByRole("link", { name: "Back", exact: true }).click(); await expect(rental).toBeChecked();
   await rental.press("ArrowDown"); await page.getByRole("radio", { name: /Workshop/ }).press("ArrowDown"); await expect(page.getByRole("radio", { name: "Somewhere else", exact: true })).toBeChecked(); await expect(page.getByRole("combobox", { name: "Address", exact: true })).toBeVisible();
   await page.goto(`${preview}/dev/components/post-job?state=where-saved-error`); await page.getByRole("button", { name: "Try again", exact: true }).click(); await expect(page.getByText("Couldn’t use that address. Try again.", { exact: true })).toHaveCount(0);
-  await context.setOffline(true); await expect(home).toBeDisabled(); await expect(page.getByRole("button", { name: "Next", exact: true })).toHaveAttribute("aria-disabled", "true"); await expect(home).toBeChecked(); await context.setOffline(false); await expectNoA11yViolations(page);
+  await context.setOffline(true);
+  await expect(home).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Next", exact: true })).toHaveAttribute("aria-disabled", "true");
+  await expect(home).toBeChecked();
+  await expect(page).toHaveTitle(title);
+  // Reconnecting refreshes the route. The old title can still be present while the new metadata streams in.
+  await waitForPageSettled(page, title, () => context.setOffline(false));
+  await expect(home).toBeEnabled();
+  await expect(home).toBeChecked();
+  await expectNoA11yViolations(page);
   await page.getByRole("button", { name: "Save & exit", exact: true }).click(); await expect(page).toHaveURL(`${preview}/`); await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
 const app = process.env.SAVED_ADDRESS_E2E_APP_URL, database = process.env.SAVED_ADDRESS_E2E_DATABASE_URL;
