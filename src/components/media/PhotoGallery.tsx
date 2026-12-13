@@ -6,7 +6,7 @@ import { useState } from "react";
 import { PhotoViewer, type ViewerPhoto } from "./PhotoViewer";
 import styles from "./media.module.css";
 
-export function PhotoGallery({ photos, label = "Photos", className }: { photos: readonly ViewerPhoto[]; label?: string; className?: string }) {
+export function PhotoGallery({ photos, label = "Photos", priorityCover, className }: { photos: readonly ViewerPhoto[]; label?: string; priorityCover?: boolean; className?: string }) {
   const [open, setOpen] = useState<number | null>(null);
   if (photos.length === 0) return null;
   return (
@@ -16,7 +16,8 @@ export function PhotoGallery({ photos, label = "Photos", className }: { photos: 
           <li key={photo.src} className={styles.galleryItem}>
             <button type="button" className={styles.galleryButton} onClick={() => setOpen(index)} aria-haspopup="dialog">
               {/* eslint-disable-next-line @next/next/no-img-element -- job photos come from storage */}
-              <img src={photo.src} alt="" className={`tm-zoom__img ${styles.galleryImg}`} loading="lazy" decoding="async" />
+              <img src={photo.src} alt="" className={`tm-zoom__img ${styles.galleryImg}`} loading={priorityCover && index === 0 ? "eager" : "lazy"}
+                fetchPriority={priorityCover && index === 0 ? "high" : undefined} decoding="async" />
               <span className={styles.visuallyHidden}>
                 {`Open photo ${index + 1} of ${photos.length}: ${photo.alt}`}
               </span>

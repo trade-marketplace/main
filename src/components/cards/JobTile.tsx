@@ -37,6 +37,7 @@ export type JobTileProps = {
   meta?: string;
   /** The photo URL. Without one: Forest with the bolt. Decorative (the title says what it is). */
   photo?: string | null;
+  priorityPhoto?: boolean;
   tag?: JobTileTag;
   /** Shows the Save bookmark. `onSavedChange` turns it on and off. */
   saved?: boolean;
@@ -55,7 +56,7 @@ const TAG_TEXT: Record<JobTileTag["kind"], string> = {
   bounty: "Quote bounty",
 };
 
-export function JobTile({ href, title, meta, photo, tag, saved, onSavedChange, shape = "square", headingLevel = 3, className }: JobTileProps) {
+export function JobTile({ href, title, meta, photo, priorityPhoto, tag, saved, onSavedChange, shape = "square", headingLevel = 3, className }: JobTileProps) {
   const describedBy = useId();
   const bump = useBump(Boolean(saved), (was, now) => !was && now);
   const saveRef = useRef<HTMLSpanElement>(null);
@@ -76,7 +77,7 @@ export function JobTile({ href, title, meta, photo, tag, saved, onSavedChange, s
       <div className={styles.tile} data-shape={shape}>
         {photo ? (
           // eslint-disable-next-line @next/next/no-img-element -- job photos come from storage at tile size
-          <img className={`tm-zoom__img ${styles.tilePhoto}`} src={photo} alt="" loading="lazy" decoding="async" />
+          <img className={`tm-zoom__img ${styles.tilePhoto}`} src={photo} alt="" loading={priorityPhoto ? "eager" : "lazy"} fetchPriority={priorityPhoto ? "high" : undefined} decoding="async" />
         ) : (
           <BoltMark className={styles.tileBolt} />
         )}

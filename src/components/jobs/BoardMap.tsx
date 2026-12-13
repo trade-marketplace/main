@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Button } from "@/components/Button";
 import { QuickFilters } from "@/components/data/QuickFilters";
 import { EmptyState } from "@/components/feedback/EmptyState";
-import { Skeleton } from "@/components/feedback/Skeleton";
+import { BoardMapSkeleton } from "./BoardMapSkeleton";
 import { Banner } from "@/components/overlays/Banner";
 import { MapListLayout } from "@/components/map/MapListLayout";
 import type { MapListContext } from "@/components/map/InteractiveMapListLayout";
@@ -89,6 +89,4 @@ function MappedRow({ card, job, listOnly, serverNow, hot, selected, href, onHove
     onMouseEnter={() => onHover(card.id)} onMouseLeave={() => onHover(null)} onFocus={() => onFocus(card.id)} onBlur={() => onFocus(null)} onClick={() => onSelect(card.id)}>{content}</button>;
 }
 
-export function BoardMapSkeleton() {
-  return <div className={styles.skeleton} aria-hidden="true"><div>{[1, 2, 3, 4, 5].map(value => <Skeleton key={value} height={82} />)}</div><Skeleton height="100%" /></div>;
-}
+export { BoardMapSkeleton };

@@ -147,6 +147,20 @@ jobs:
           path: playwright-report/
           retention-days: 7
 
+      - name: Mobile performance budgets
+        id: performance
+        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
+        timeout-minutes: 6
+        run: npm exec --yes --package=lighthouse@13.8.0 -- bash scripts/ci/mobile-performance.sh
+
+      - name: Upload mobile Lighthouse reports
+        if: ${{ !cancelled() && (steps.performance.outcome == 'success' || steps.performance.outcome == 'failure') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: mobile-lighthouse
+          path: ${{ runner.temp }}/trade-lighthouse/*.json
+          retention-days: 7
+
       - name: Summary
         if: ${{ !cancelled() && steps.changes.outputs.docs_only != 'true' }}
         run: |
@@ -159,4 +173,5 @@ jobs:
             echo "| Test | ${{ steps.test.outcome }} |"
             echo "| Build | ${{ steps.build.outcome }} |"
             echo "| E2E + accessibility | ${{ steps.e2e.outcome }} |"
+            echo "| Mobile performance | ${{ steps.performance.outcome }} |"
           } >> "$GITHUB_STEP_SUMMARY"

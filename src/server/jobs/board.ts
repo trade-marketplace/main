@@ -1,11 +1,12 @@
 import "server-only";
 
+import { decodeBoardCursor, encodeBoardCursor } from "@/server/jobs/board-input";
 import { createHash } from "node:crypto";
 import { unstable_noStore as noStore } from "next/cache";
 import type { Prisma, PrismaClient, Trade } from "@/generated/prisma/client";
 import { licenceToday, tradeLabel } from "@/lib/account/trades";
 import { haversineKm } from "@/lib/geo/distance";
-import { afterBoardCursor, BOARD_PAGE_SIZE, BOARD_TRADES, boardAvailabilityWindow, boardHref, boardSortValue, boardToday, boardWeek, compareBoardJobs, decodeBoardCursor, encodeBoardCursor, matchesBoardKind,
+import { afterBoardCursor, BOARD_PAGE_SIZE, BOARD_TRADES, boardAvailabilityWindow, boardHref, boardSortValue, boardToday, boardWeek, compareBoardJobs, matchesBoardKind,
   type BoardCard, type BoardCounts, type BoardMeta, type BoardQuery, type BoardRequest, type BoardResult, type BoardUpdates, type SortableBoardJob } from "@/lib/job-board";
 import { canViewJobFiles } from "@/server/files/access";
 import { createSupabaseFileStore, PHOTO_BUCKET, SIGNED_URL_SECONDS } from "@/server/files/storage";

@@ -1,5 +1,6 @@
+import { boardQuerySchema, decodeBoardCursor, encodeBoardCursor } from "@/server/jobs/board-input";
 import { describe, expect, it } from "vitest";
-import { afterBoardCursor, BoardUpdateRequests, boardAlertsRoute, boardAvailabilityWindow, boardCardTag, boardCardWhen, boardDistanceLabel, boardHref, boardJobHref, boardQuerySchema, boardReturn, boardSelectionKey, boardToday, boardWeek, compareBoardJobs, decodeBoardCursor, DEFAULT_BOARD_QUERY, encodeBoardCursor, matchesBoardKind, parseBoardQuery, parseSavedJobs, savedJobsKey, type BoardUpdates, type SortableBoardJob } from "@/lib/job-board";
+import { afterBoardCursor, BoardUpdateRequests, boardAlertsRoute, boardAvailabilityWindow, boardCardTag, boardCardWhen, boardDistanceLabel, boardHref, boardJobHref, boardReturn, boardSelectionKey, boardToday, boardWeek, compareBoardJobs, DEFAULT_BOARD_QUERY, matchesBoardKind, parseBoardQuery, parseSavedJobs, savedJobsKey, type BoardUpdates, type SortableBoardJob } from "@/lib/job-board";
 import { BOTTOM_NAV, currentLink } from "@/components/app/app-links";
 
 const first = "13800000-0000-4000-8000-000000000001", second = "13800000-0000-4000-8000-000000000002";
@@ -146,6 +147,10 @@ describe("job board URL and safe client rules", () => {
   it("isolates browser Saved records by account and fails honestly for damaged storage", () => {
     expect(savedJobsKey("first")).not.toBe(savedJobsKey("second"));
     expect(parseSavedJobs(JSON.stringify([first, first, second]))).toEqual([first, second]);
+    expect(parseSavedJobs(JSON.stringify(Array(5000).fill(first)))).toEqual([first]);
+    for (const bad of [[null], [[first]], [first, true], Array(5001).fill(first), { id: first }]) {
+      expect(() => parseSavedJobs(JSON.stringify(bad))).toThrow("saved-jobs-unavailable");
+    }
     expect(parseSavedJobs(null)).toEqual([]);
     expect(() => parseSavedJobs("broken")).toThrow();
     expect(() => parseSavedJobs('["not-a-job-id"]')).toThrow();

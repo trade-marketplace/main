@@ -1,4 +1,5 @@
-import { z } from "zod";
+import { regexes } from "zod/v4/core";
+import type { BoardCursor } from "@/server/jobs/board-input";
 import type { Trade } from "@/generated/prisma/client";
 import type { JobTimeWindowView, WorkerJobListView } from "@/server/views/jobs";
 import { roundKm } from "@/lib/geo/distance";
@@ -14,9 +15,6 @@ export type BoardSort = "nearest" | "newest" | "earn";
 export type BoardWhen = typeof BOARD_WHEN[number];
 export type BoardQuery = { kind: BoardKind; trades: Trade[] | null; distance: number | null; when: BoardWhen[] | null; sort: BoardSort; saved: boolean; estimated: boolean; entry: "find-work" | "all"; view: "grid" | "map" };
 export const DEFAULT_BOARD_QUERY: BoardQuery = { kind: "all", trades: null, distance: null, when: null, sort: "nearest", saved: false, estimated: false, entry: "find-work", view: "grid" };
-export const boardQuerySchema = z.object({ kind: z.enum(["all", "ready", "estimate", "bounty"]), trades: z.array(z.enum(BOARD_TRADES)).max(5).nullable(),
-  distance: z.number().finite().positive().max(5000).nullable(), when: z.array(z.enum(BOARD_WHEN)).max(3).nullable(), sort: z.enum(["nearest", "newest", "earn"]),
-  saved: z.boolean(), estimated: z.boolean(), entry: z.enum(["find-work", "all"]).default("find-work"), view: z.enum(["grid", "map"]) });
 
 type Search = URLSearchParams | Record<string, string | string[] | undefined>;
 const value = (input: Search, key: string) => input instanceof URLSearchParams ? input.get(key) ?? undefined : Array.isArray(input[key]) ? input[key]?.[0] : input[key];
@@ -138,14 +136,6 @@ export function compareBoardJobs(a: SortableBoardJob, b: SortableBoardJob, sort:
   return (sort === "nearest" ? difference : -difference) || a.id.localeCompare(b.id);
 }
 
-const cursorSchema = z.object({ version: z.literal(1), scope: z.string().min(1).max(128), before: z.iso.datetime(), anchor: z.object({ id: z.uuid(), value: z.number().finite() }) });
-export type BoardCursor = z.infer<typeof cursorSchema>;
-export function encodeBoardCursor(cursor: BoardCursor): string { return btoa(JSON.stringify(cursor)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, ""); }
-export function decodeBoardCursor(raw: string | null | undefined): BoardCursor | null {
-  if (!raw || raw.length > 2048) return null;
-  try { const parsed = cursorSchema.safeParse(JSON.parse(atob(raw.replaceAll("-", "+").replaceAll("_", "/")))); return parsed.success ? parsed.data : null; }
-  catch { return null; }
-}
 export function afterBoardCursor(job: SortableBoardJob, cursor: BoardCursor, sort: BoardSort): boolean {
   const difference = boardSortValue(job, sort) - cursor.anchor.value;
   return (sort === "nearest" ? difference : -difference) > 0 || (difference === 0 && job.id.localeCompare(cursor.anchor.id) > 0);
@@ -169,9 +159,12 @@ export function boardAvailabilityWindow(windows: readonly JobTimeWindowView[], w
   return (when?.includes("week") ? upcoming.find(window => window.date <= end) : null) ?? upcoming[0] ?? null;
 }
 export const savedJobsKey = (ownerId: string) => `trade.jobs.saved.v1.${ownerId}`;
+const savedId = regexes.uuid();
 export function parseSavedJobs(raw: string | null): string[] {
   if (!raw) return [];
-  const result = z.array(z.uuid()).max(5000).safeParse(JSON.parse(raw));
-  if (!result.success) throw new Error("saved-jobs-unavailable");
-  return [...new Set(result.data)];
+  const ids: unknown = JSON.parse(raw);
+  if (!Array.isArray(ids) || ids.length > 5000 || ids.some(id => typeof id !== "string" || !savedId.test(id))) {
+    throw new Error("saved-jobs-unavailable");
+  }
+  return [...new Set<string>(ids)];
 }

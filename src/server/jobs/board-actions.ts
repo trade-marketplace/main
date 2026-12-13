@@ -1,7 +1,8 @@
 "use server";
 
+import { boardQuerySchema } from "@/server/jobs/board-input";
 import { z } from "zod";
-import { boardQuerySchema, type BoardQuery, type BoardRequest, type BoardResult, type BoardUpdates } from "@/lib/job-board";
+import { type BoardQuery, type BoardRequest, type BoardResult, type BoardUpdates } from "@/lib/job-board";
 import { withRole } from "@/server/auth/guard";
 import { getDb } from "@/server/db";
 import { loadJobBoard, newBoardJobs } from "./board";
