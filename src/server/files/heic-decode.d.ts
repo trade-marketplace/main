@@ -1,8 +1,11 @@
-// heic-decode ships no types. Only the part the upload service uses (#96).
+// heic-decode ships no types. Only the lazy API used by the upload service (#651).
 declare module "heic-decode" {
-  export default function decode(options: { buffer: Uint8Array }): Promise<{
-    width: number;
-    height: number;
-    data: Uint8ClampedArray;
-  }>;
+  type Dimensions = { width: number; height: number };
+  type Frame = Dimensions & {
+    decode(): Promise<Dimensions & { data: Uint8ClampedArray }>;
+  };
+  const decode: {
+    all(options: { buffer: Uint8Array }): Promise<Frame[] & { dispose(): void }>;
+  };
+  export default decode;
 }
