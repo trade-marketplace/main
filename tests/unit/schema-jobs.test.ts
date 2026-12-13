@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Prisma, Role, Trade } from "@/generated/prisma/client";
 
-import { testDatabaseUrl, useTestSchema } from "../support/test-db";
+import { testDatabaseUrl, useRlsTester, useTestSchema } from "../support/test-db";
 
 // Schema 2 (#87): jobs, photos, time windows, estimates, pricing snapshots and status history.
 
@@ -477,19 +477,7 @@ describe.skipIf(!testDatabaseUrl)("Schema 2: jobs", () => {
   });
 
   describe("row-level security (Supabase Data API)", () => {
-    // Same as Schema 1: plays Supabase's `authenticated` role. `null` is a visitor who isn't signed in.
-    async function asSignedIn<T>(userId: string | null, work: (sql: (query: string) => Promise<unknown[]>) => Promise<T>) {
-      await schema.db.$executeRawUnsafe(`
-        DO $$ BEGIN CREATE ROLE tm_rls_tester NOLOGIN;
-        EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$`);
-      await schema.db.$executeRawUnsafe(`GRANT USAGE ON SCHEMA "${schema.name}", auth TO tm_rls_tester`);
-      await schema.db.$executeRawUnsafe(`GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA "${schema.name}" TO tm_rls_tester`);
-      return schema.db.$transaction(async (tx) => {
-        await tx.$executeRawUnsafe(`SET LOCAL ROLE tm_rls_tester`);
-        await tx.$executeRawUnsafe(`SELECT set_config('request.jwt.claims', $1, true)`, JSON.stringify(userId ? { sub: userId } : { role: "anon" }));
-        return work((query) => tx.$queryRawUnsafe(query.replaceAll("{schema}", `"${schema.name}"`)));
-      });
-    }
+    const asSignedIn = useRlsTester(schema);
 
     /** A priced job with a photo, a window and an estimate, belonging to a new customer. */
     async function pricedJob() {
