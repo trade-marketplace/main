@@ -54,5 +54,9 @@
     "tsx": "4.21.0",
     "typescript": "6.0.3",
     "vitest": "5.0.5"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "1.14.7",
+    "effect": "3.22.6"
   }
 }
