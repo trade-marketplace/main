@@ -38,6 +38,12 @@ export async function claimWorkerJob(db: PrismaClient, viewer: JobViewer, id: un
       await spendClaimPoints(tx, viewer.userId, jobId);
       const current = await loadWorkerClaim(tx, viewer, jobId);
       if (!current?.job.assignedToYou) throw new Error("Claim projection unavailable");
+      // The server projection uses the frozen ex-GST materials cost when no budget exists.
+      // Create it with the assignment, preserving an existing budget (including zero) on re-claim.
+      await tx.jobMaterials.createMany({
+        data: [{ jobId, budgetCents: current.job.budgetCents }],
+        skipDuplicates: true,
+      });
       return current.job;
     });
   } catch (error) {
