@@ -11,6 +11,7 @@ import { ConnectionBanner } from "@/components/feedback/ConnectionBanner";
 import { FONT_PRELOADS } from "@/lib/fonts";
 import { SITE_NAME, SITE_URL, TITLE_TEMPLATE } from "@/lib/metadata";
 import { modeForRole, type Role } from "@/lib/mode";
+import { tokenColour } from "@/server/brand-colours";
 import { getViewer } from "@/server/auth/viewer";
 
 import "@/styles/tokens.css";
@@ -23,6 +24,7 @@ export const metadata: Metadata = {
   title: { default: SITE_NAME, template: TITLE_TEMPLATE },
   description: "Post any job free, accept one fair fixed price, and someone local sorts it.",
   applicationName: SITE_NAME,
+  appleWebApp: { capable: true, title: "TradeMkt" },
   openGraph: { siteName: SITE_NAME, type: "website", locale: "en_NZ" },
   twitter: { card: "summary_large_image" },
 };
@@ -30,6 +32,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  themeColor: tokenColour("forest"),
 };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {

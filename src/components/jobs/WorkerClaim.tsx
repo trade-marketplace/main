@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/Button";
 import { Icon } from "@/components/Icon";
+import { InstallCard } from "@/components/InstallCard";
 import { TextLink } from "@/components/TextLink";
 import { useOptionalSessionExpired } from "@/components/auth/SessionExpired";
 import { OfflineBanner, useOnlineStatus } from "@/components/feedback/OfflineBanner";
@@ -103,6 +104,7 @@ export function WorkerClaim({ job: initial, back, failure: initialFailure, photo
       <div className={styles.heading}><div className={styles.meta}><span>{tradeLabel(job.category)}</span><span>{job.suburb} · TM-{job.jobNumber}</span></div><h1>{job.title}</h1></div>
       <div className={styles.details}><p>{job.description}</p><div className={styles.person}><span className={styles.avatar} aria-hidden="true">{job.customerFirstName.charAt(0)}</span><div><b>{job.customerFirstName}</b><p>{job.suburb}, {job.city}{job.asap ? " · wanted ASAP" : ""}</p></div></div>
         {job.assignedToYou && job.address && <section className={styles.card} aria-label="Customer contact"><h2 ref={addressRef} tabIndex={-1}>Address</h2><p>{[job.address.line1, job.address.line2, job.suburb, job.city, job.address.postcode].filter(Boolean).join(", ")}</p>{job.address.accessNotes && <p>{job.address.accessNotes}</p>}{job.customerPhone && <TextLink href={`tel:${job.customerPhone.replace(/[^+\d]/g, "")}`}>{job.customerPhone}</TextLink>}<TextLink href={messageHref}>Message {job.customerFirstName}</TextLink></section>}
+        {job.assignedToYou && !success && !offline && <InstallCard claimed={!initial.assignedToYou} />}
       </div>
       <aside className={`${styles.card} ${styles.claimCard} tm-claim-lost`} data-lost={lost} aria-label="Claim job">
         <div><Pill kind="good">Paid by customer</Pill></div><ClaimNumbers job={job} reveal />

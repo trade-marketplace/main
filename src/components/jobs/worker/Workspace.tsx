@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/Button";
 import { Icon } from "@/components/Icon";
+import { InstallCard } from "@/components/InstallCard";
 import { TextLink } from "@/components/TextLink";
 import { useOptionalSessionExpired } from "@/components/auth/SessionExpired";
 import { OfflineBanner, useOnlineStatus } from "@/components/feedback/OfflineBanner";
@@ -98,6 +99,7 @@ function WorkspaceContent({ job, preview, embedded, send = sendJobUpdateAction, 
       <div className={styles.left}>
         <section className={styles.card} aria-label={region("Customer contact")}><div className={styles.person}><span className={styles.avatar} aria-hidden="true">{job.customer.firstName.charAt(0)}</span><div><h2 className={styles.cardTitle}>{job.customer.firstName}{job.customer.lastInitial && ` ${job.customer.lastInitial}.`}</h2><p className={styles.address}>{job.address}</p></div></div>{job.accessNotes && <p>{job.accessNotes}</p>}<div className={styles.contactActions}>{job.customer.phone && <Button href={`tel:${job.customer.phone.replace(/[^+\d]/g, "")}`} variant="secondary" size="sm" width="auto" icon="call">Call</Button>}<Button href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(job.address)}`} target="_blank" rel="noopener" variant="secondary" size="sm" width="auto" icon="directions">Directions</Button></div><TextLink href="/messages">Messages</TextLink></section>
         {(job.category === "ELECTRICAL" || hasBudget) && <section className={`${styles.card} ${styles.materials}`} aria-label={region("Materials")}>{job.category === "ELECTRICAL" && <><span className={styles.muted}>Telfer job no.</span><Button variant="tertiary" iconEnd="content_copy" onClick={() => void copyNumber()} aria-label={`Copy ${jobNumber}`}>{jobNumber}</Button>{copied && <span className={styles.muted}>Copied</span>}{copyError && <Banner tone="alert">Couldn’t copy. Try again.</Banner>}</>}{hasBudget && <p>Budget <b>{formatCents(job.budgetCents!)}</b></p>}{job.category !== "ELECTRICAL" && <p className={styles.muted}>Keep your receipt. You’ll add it when you finish.</p>}</section>}
+        {active && !embedded && !offline && <InstallCard />}
       </div>
       <div className={styles.middle}>
         {extras.map((extra, index) => <ExtraWorkCard key={extra.id} extra={extra} customerFirstName={job.customer.firstName} label={region(extras.length > 1 ? `Extra work ${index + 1}` : "Extra work")} />)}
