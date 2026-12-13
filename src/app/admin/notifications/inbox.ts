@@ -9,7 +9,7 @@ export async function officeInbox(db: PrismaClient, userId: string, query: unkno
   return db.$transaction(async (tx) => {
     if (await currentRole(tx, { userId }) !== "ADMIN") return { ok: false, error: "forbidden" };
     if (readId !== undefined) await markInboxRead(tx, userId, readId);
-    const inbox = await loadNotificationsPage(tx, userId, query);
+    const inbox = await loadNotificationsPage(tx, userId, query, "office");
     // Events shared with customers can have an app job link. Keep office readers in their shell.
     for (const item of inbox.items) {
       if (item.href.startsWith("/jobs/")) item.href = "/admin/jobs/" + item.href.split("/")[2];

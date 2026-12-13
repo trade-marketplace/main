@@ -63,7 +63,7 @@ function identifier(value: unknown): string | null {
 }
 
 /** Only server-selected fields reach the UI. Payload URLs, prices and arbitrary HTML are never forwarded. */
-export function inboxItem(row: Row): InboxItem {
+export function inboxItem(row: Row, audience: "app" | "office" = "app"): InboxItem {
   const payload = row.payload && typeof row.payload === "object" && !Array.isArray(row.payload) ? row.payload : {};
   const jobId = identifier(payload.jobId);
   const threadId = identifier(payload.threadId);
@@ -81,6 +81,9 @@ export function inboxItem(row: Row): InboxItem {
   else if (row.type === "message.received" && threadId) href = `/messages/${encodeURIComponent(threadId)}`;
   else if (row.type === "job.times_added" && jobId) href = `/jobs/${encodeURIComponent(jobId)}/book`;
   else if (row.type === "job.evidence_flagged" && jobId) href = `/jobs/${encodeURIComponent(jobId)}/complete`;
+  // One notice can go to the office and a customer or tradie. Only the role-checked
+  // office reader chooses this destination, never a query or an event payload flag.
+  else if (row.type === "job.cancel_requested" && audience === "office" && jobId) href = `/admin/disputes/${encodeURIComponent(jobId)}`;
   else if (jobId) {
     if (row.type === "job.reschedule_requested" && payload.refreshWindows === true) href = `/jobs/${encodeURIComponent(jobId)}/windows`;
     else if (row.type === "problem_report.created") href = officeProblemJobHref(jobId, payload.reportId, null);
@@ -101,7 +104,7 @@ export async function loadInbox(db: InboxDb, userId: string): Promise<InboxSnaps
     db.notification.findMany({ where: { userId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 8, select: SELECT }),
     db.notification.count({ where: { userId, readAt: null } }),
   ]);
-  return { items: rows.map(inboxItem), unread };
+  return { items: rows.map(row => inboxItem(row)), unread };
 }
 
 /** Ownership is part of the write predicate; an unknown/foreign id is indistinguishable from an already-read id. */
@@ -116,7 +119,7 @@ export async function markInboxRead(db: InboxDb, userId: string, id: string | nu
 }
 
 /** Full owned inbox; the bell deliberately keeps its separate eight-row limit. */
-export async function loadNotificationsPage(db: InboxDb, userId: string, input: unknown): Promise<NotificationsPage> {
+export async function loadNotificationsPage(db: InboxDb, userId: string, input: unknown, audience: "app" | "office" = "app"): Promise<NotificationsPage> {
   const query = notificationsQuery(input);
   const where = { userId, ...(query.filter === "unread" ? { readAt: null } : {}) };
   const [total, unread] = await Promise.all([
@@ -124,7 +127,7 @@ export async function loadNotificationsPage(db: InboxDb, userId: string, input: 
   ]);
   const page = Math.min(query.page, Math.max(1, Math.ceil(total / NOTIFICATIONS_PAGE_SIZE)));
   const rows = await db.notification.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (page - 1) * NOTIFICATIONS_PAGE_SIZE, take: NOTIFICATIONS_PAGE_SIZE, select: SELECT });
-  return { items: rows.map(inboxItem), unread, total, page };
+  return { items: rows.map(row => inboxItem(row, audience)), unread, total, page };
 }
 
 /** Read-only presentation copy shared with the owned customer's booked-job updates. */

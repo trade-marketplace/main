@@ -23,7 +23,8 @@ describe.skipIf(!testDatabaseUrl)("office notification access", () => {
     expect(initial).toMatchObject({ ok: true, inbox: { unread: 2, total: 2 } });
     if (!initial.ok) throw Error("Expected an office inbox");
     expect(initial.inbox.items.map(item => item.id).sort()).toEqual([first.id, second.id].sort());
-    expect(initial.inbox.items.map(item => item.href)).toEqual(["/admin/jobs/owned-job", "/admin/jobs/owned-job"]);
+    expect(initial.inbox.items.find(item => item.id === first.id)?.href).toBe("/admin/jobs/owned-job");
+    expect(initial.inbox.items.find(item => item.id === second.id)?.href).toBe("/admin/disputes/owned-job");
     expect(await officeInbox(schema.db, viewer, {}, foreign.id)).toMatchObject({ ok: true, inbox: { unread: 2 } });
     expect(await officeInbox(schema.db, viewer, { filter: "unread" }, first.id)).toMatchObject({ ok: true, inbox: { unread: 1, items: [{ id: second.id }] } });
     expect(await officeInbox(schema.db, viewer, {}, null)).toMatchObject({ ok: true, inbox: { unread: 0 } });

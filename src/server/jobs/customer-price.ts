@@ -36,9 +36,16 @@ export async function declineCustomerPrice(db: PrismaClient, viewer: JobViewer, 
         audit: async (_tx, entry) => {
           const audit = await createAudit(tx)(viewer, entry.after.status === "CANCEL_REVIEW" ? "job.cancel_requested" : "job.cancelled", { type: "jobs", id: jobId }, entry.before,
             { ...entry.after, decline: { reason: selected.data ?? null } }, transitionReason);
-          eventId = `job.cancelled:${audit.id}`;
+          eventId = `${entry.after.status === "CANCEL_REVIEW" ? "job.cancel_requested" : "job.cancelled"}:${audit.id}`;
         },
-        notify: async () => { await createNotify(tx)("job.cancelled", [viewer.userId], { eventId, payload: { jobId, jobNumber: job.jobNumber } }); },
+        notify: async (_tx, change) => {
+          const options = { eventId, payload: { jobId, jobNumber: job.jobNumber } };
+          if (change.to === "CANCEL_REVIEW") {
+            // A paid quick look needs the same office review as a price that expired.
+            const office = await tx.profile.findMany({ where: { role: "ADMIN" }, select: { id: true } });
+            await createNotify(tx)("job.cancel_requested", [viewer.userId, ...office.map(person => person.id)], options);
+          } else await createNotify(tx)("job.cancelled", [viewer.userId], options);
+        },
       }, { jobId, transition: "decline-price", actor: viewer, reason: transitionReason });
       return { status: "declined" };
     }, { timeout: 30_000 });

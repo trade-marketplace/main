@@ -1,3 +1,5 @@
+import { officeInbox } from "@/app/admin/notifications/inbox";
+import { loadInbox } from "@/server/notifications/inbox";
 import { randomUUID } from "node:crypto";
 import type Stripe from "stripe";
 import { describe, expect, it } from "vitest";
@@ -21,7 +23,7 @@ describe.skipIf(!testDatabaseUrl)("customer price commands", () => {
     const job = await schema.db.job.create({ data: { customerId: customer.userId, category: "OTHER", title: "Move the couch", description: "Move the couch upstairs.", addressLine1: "1 Example Street", suburb: "Windsor", city: "Invercargill" } });
     expect((await priceJob(schema.db, { jobId: job.id, minutes: 60, materialsCents: 0 })).ok).toBe(true);
     await transitionJob(schema.db, effects, { jobId: job.id, transition: "send-price", actor: office });
-    return { customer, job: await schema.db.job.findUniqueOrThrow({ where: { id: job.id } }) };
+    return { customer, office, job: await schema.db.job.findUniqueOrThrow({ where: { id: job.id } }) };
   }
   it.each([null, "Too expensive"])("closes for free, records optional reason %s, audit and customer notification once", async reason => {
     const { customer, job } = await fixture();
@@ -32,10 +34,12 @@ describe.skipIf(!testDatabaseUrl)("customer price commands", () => {
     expect(await schema.db.payment.count({ where: { jobId: job.id } })).toBe(0);
   });
   it.each([null, "Changed my mind"])("lets the machine request review for held quick-look funds with optional reason %s", async reason => {
-    const { customer, job } = await fixture();
+    const { customer, office, job } = await fixture();
     const payment = await schema.db.payment.create({ data: { jobId: job.id, kind: "QUICK_LOOK", amountCents: 3000, status: "PAID", paidAt: new Date(), idempotencyKey: randomUUID() } });
     expect(await declineCustomerPrice(schema.db, customer, job.id, job.updatedAt.toISOString(), reason)).toEqual({ status: "declined" });
     expect(await schema.db.job.findUnique({ where: { id: job.id } })).toMatchObject({ status: "CANCEL_REVIEW" });
+    expect(await officeInbox(schema.db, office.userId, {})).toMatchObject({ ok: true, inbox: { items: [{ href: `/admin/disputes/${job.id}` }] } });
+    expect((await loadInbox(schema.db, customer.userId)).items).toMatchObject([{ line: "Cancellation requested", href: `/jobs/${job.id}` }]);
     expect(await schema.db.payment.findUnique({ where: { id: payment.id } })).toEqual(payment);
     expect(await schema.db.auditLog.findMany({ where: { recordId: job.id } })).toMatchObject([{ action: "job.cancel_requested", after: { decline: { reason } } }]);
   });

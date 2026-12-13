@@ -1,5 +1,7 @@
 // Price expiry (#508): a reminder at 3 days, a free close at 7, a revised price restarts the clock, and paying wins.
 // Real Postgres with the real migrations; a fixed clock; a fake Stripe. Skipped without TEST_DATABASE_URL.
+import { officeInbox } from "@/app/admin/notifications/inbox";
+import { loadInbox } from "@/server/notifications/inbox";
 import { randomUUID } from "node:crypto";
 import type Stripe from "stripe";
 import { afterEach, describe, expect, it } from "vitest";
@@ -120,11 +122,13 @@ describe.skipIf(!testDatabaseUrl)("price expiry (database)", () => {
   });
 
   it("sends a held quick look to the office without telling the customer it closed", async () => {
-    const { job, customerId, sentAt } = await priced();
+    const { job, customerId, office, sentAt } = await priced();
     await schema.db.payment.create({ data: { jobId: job.id, kind: "QUICK_LOOK", amountCents: 3000, status: "PAID", paidAt: new Date(), idempotencyKey: randomUUID() } });
     await run(at(sentAt, 7));
     expect(await status(job.id)).toBe("CANCEL_REVIEW");
     expect(await notices(customerId, "job.price_expired")).toHaveLength(0);
+    expect(await officeInbox(schema.db, office, {})).toMatchObject({ ok: true, inbox: { items: [{ href: `/admin/disputes/${job.id}` }] } });
+    expect((await loadInbox(schema.db, customerId)).items[0].href).toBe(`/jobs/${job.id}`);
     expect(await notices(customerId, "job.cancel_requested")).toHaveLength(1);
   });
 

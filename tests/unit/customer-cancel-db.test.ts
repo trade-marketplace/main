@@ -1,3 +1,5 @@
+import { officeInbox } from "@/app/admin/notifications/inbox";
+import { loadInbox } from "@/server/notifications/inbox";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { cancelJob, loadCancelFacts } from "@/server/jobs/customer-cancel";
@@ -35,6 +37,8 @@ describe.skipIf(!testDatabaseUrl)("customer cancellation", () => {
     expect(await schema.db.job.findUniqueOrThrow({ where: { id: job.id } })).toMatchObject({ status: "CANCEL_REVIEW" });
     const audit = await schema.db.auditLog.findMany({ where: { recordId: job.id, action: "job.cancel_requested" } });
     expect(audit).toHaveLength(1); expect(audit[0].reason).toBe("The job is no longer needed.");
+    expect(await officeInbox(schema.db, offices[0].userId, {})).toMatchObject({ ok: true, inbox: { items: [{ href: `/admin/disputes/${job.id}` }] } });
+    if (status === "ASSIGNED") expect((await loadInbox(schema.db, worker.userId)).items[0].href).toBe(`/jobs/${job.id}`);
     for (const recipient of [...offices.map(office => office.userId), ...(status === "ASSIGNED" ? [worker.userId] : [])]) expect(await schema.db.notification.count({ where: { userId: recipient, type: "job.cancel_requested", payload: { path: ["jobId"], equals: job.id } } })).toBe(1);
     expect(await schema.db.notification.count({ where: { userId: customer.userId, type: "job.cancel_requested" } })).toBe(0);
     expect(await schema.db.payment.findMany({ where: { jobId: job.id } })).toEqual(payments);
