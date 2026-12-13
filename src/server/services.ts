@@ -2,11 +2,13 @@ import "server-only";
 
 import type { PrismaClient } from "@/generated/prisma/client";
 import { CATEGORIES, type Category } from "@/lib/cards";
+import { checkCoverage } from "@/lib/geo/coverage";
 import type { ServiceContent, ServiceData } from "@/lib/services";
 import { serviceWaitlistInput } from "@/lib/services";
 import { suburbKey, type WaitlistResult } from "@/lib/waitlist";
 import { getDb } from "@/server/db";
 import { loadCoverage } from "@/server/geo/coverage-settings";
+import type { ServiceCity } from "@/server/service-cities";
 
 const custom = { name: "Something else", icon: "search", custom: true };
 const jobs = (values: [string, string][]) => [...values.map(([name, icon]) => ({ name, icon })), custom];
@@ -44,23 +46,46 @@ export async function enabledServiceCategories(db: AvailabilityStore | null = pr
     return CATEGORIES;
   }
 }
-type ServiceStore = Pick<PrismaClient, "review"> & AvailabilityStore;
-export async function loadService(category: Category, db: ServiceStore | null = process.env.DATABASE_URL?.trim() ? getDb() : null): Promise<ServiceData> {
+type ServiceStore = Pick<PrismaClient, "review" | "job"> & AvailabilityStore;
+export async function loadService(
+  category: Category,
+  db: ServiceStore | null = process.env.DATABASE_URL?.trim() ? getDb() : null,
+  city?: ServiceCity,
+): Promise<ServiceData> {
   const coverage = await loadCoverage();
-  if (!db) return { ...SERVICE_CONTENT[category], coverage, reviews: [] };
-  let live = SERVICE_CONTENT[category].live;
+  const content = SERVICE_CONTENT[category];
+  const live = content.live && (!city || checkCoverage(coverage, city.centre).status === "inside")
+    && (await enabledServiceCategories(db)).includes(category);
+  const data: ServiceData = { ...content, live, coverage, reviews: [] };
+  if (city) {
+    const suburbs = Object.entries(city.suburbs)
+      .filter(([, point]) => live && checkCoverage(coverage, point).status === "inside")
+      .map(([name]) => name);
+    data.city = { name: city.name, slug: city.slug, centre: city.centre, suburbs, completedJobs: null };
+  }
+  if (!db || !live) return data;
+
+  const job = { category: tradeValue(category), ...(city && { city: { equals: city.name, mode: "insensitive" as const } }) };
+  if (data.city) {
+    try {
+      data.city.completedJobs = await db.job.count({ where: { ...job, status: "COMPLETED" } });
+    } catch {
+      // Omit the statistic rather than reporting zero when the count failed.
+      console.error("Local job count unavailable.");
+    }
+  }
   try {
-    live = live && (await enabledServiceCategories(db)).includes(category);
     const reviews = await db.review.findMany({
-      where: { hiddenAt: null, comment: { not: null }, job: { category: tradeValue(category) } },
+      where: { hiddenAt: null, comment: { not: null }, job },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 3,
       select: { id: true, rating: true, comment: true, reviewer: { select: { firstName: true } } },
     });
-    return { ...SERVICE_CONTENT[category], live, coverage, reviews: reviews.filter((r) => r.comment?.trim()).map((r) => ({ id: r.id, rating: r.rating, comment: r.comment!, name: r.reviewer.firstName })) };
+    data.reviews = reviews.filter((r) => r.comment?.trim()).map((r) => ({ id: r.id, rating: r.rating, comment: r.comment!, name: r.reviewer.firstName }));
   } catch {
     console.error("Service reviews unavailable.");
-    return { ...SERVICE_CONTENT[category], live, coverage, reviews: [], reviewsUnavailable: true };
+    data.reviewsUnavailable = true;
   }
+  return data;
 }
 
 function tradeValue(category: Category) {

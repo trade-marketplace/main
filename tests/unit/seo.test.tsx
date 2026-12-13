@@ -36,6 +36,8 @@ describe("published sitemap", () => {
     const expected = [
       ...PUBLIC_SITE_PATHS,
       ...Object.values(SERVICE_CONTENT).filter(service => service.live).map(service => `/services/${service.category}`),
+      ...Object.values(SERVICE_CONTENT).flatMap(({ category }) =>
+        ["invercargill", "bluff", "gore"].map(slug => `/${category}/${slug}`)),
       ...articles.map(article => `/help/${article.slug}`),
     ].map(absoluteUrl);
     expect(urls.toSorted()).toEqual(expected.toSorted());
@@ -60,6 +62,8 @@ describe("published sitemap", () => {
       SERVICE_CONTENT.gas.live = false;
       const urls = (await sitemap()).map(entry => entry.url);
       expect(urls).not.toContain(absoluteUrl("/services/gas"));
+      expect(urls).not.toContain(absoluteUrl("/gas/invercargill"));
+      expect(urls).not.toContain(absoluteUrl("/plumbing/dunedin"));
       for (const article of held) expect(urls).not.toContain(absoluteUrl(`/help/${article.slug}`));
       for (const utility of ["/login", "/signup", "/recovery", "/verify", "/coming-soon"]) expect(urls).not.toContain(absoluteUrl(utility));
     } finally { SERVICE_CONTENT.gas.live = original; }

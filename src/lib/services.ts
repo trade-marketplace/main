@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { CATEGORIES, type Category } from "./cards";
 import type { Coverage } from "./geo/coverage";
+import type { Point } from "./geo/distance";
 import type { LandingReview } from "./landing";
 import { waitlistInput } from "./waitlist";
 
@@ -19,6 +20,7 @@ export type ServiceData = ServiceContent & {
   coverage: Coverage;
   reviews: LandingReview[];
   reviewsUnavailable?: boolean;
+  city?: { name: string; slug: string; centre: Point; suburbs: string[]; completedJobs: number | null };
 };
 export const serviceWaitlistInput = waitlistInput.extend({ trade: z.enum(CATEGORIES) });
 export type ServicePreviewState = "live" | "empty" | "loading" | "error" | "reviews" | "reviews-error" | "coming-soon" | "sending" | "joined" | "already-on-list" | "waitlist-error" | "offline";
