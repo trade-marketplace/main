@@ -44,7 +44,7 @@ export function maintenancePhase(window: MaintenanceWindow | null, now: number) 
 }
 
 const preservedRoutes = new Set([
-  "/api/stripe/webhook", "/api/scheduler/run", "/robots.txt", "/sitemap.xml",
+  "/api/stripe/webhook", "/api/resend/webhook", "/api/scheduler/run", "/robots.txt", "/sitemap.xml",
   "/firebase-messaging-sw.js", "/firebase-messaging-worker.js", "/manifest.webmanifest",
   "/favicon.ico", "/icon.png", "/icon.svg", "/apple-icon.png",
   "/opengraph-image", "/twitter-image", "/for-tradies/opengraph-image", "/for-tradies/twitter-image",
