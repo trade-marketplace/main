@@ -8,10 +8,18 @@ import { PHOTO_STORAGE_TEST_KEY, startPhotoStorageStub } from "./photo-storage-s
 export const WHOLE_FLOW_AUTH = "http://127.0.0.1:55440";
 export function localWholeFlow(app: string, database: string) {
   const a = new URL(app), d = new URL(database);
-  if (a.origin !== "http://127.0.0.1:3140" || a.pathname !== "/" || a.search || a.hash || d.hostname !== "127.0.0.1" || !["postgres:", "postgresql:"].includes(d.protocol) || d.pathname !== "/lane_d_191" || d.search || d.hash) throw Error("Whole-flow requires localhost app :3140 and disposable lane_d_191 database");
+  if (a.username || a.password || a.origin !== "http://127.0.0.1:3140" || a.pathname !== "/" || a.search || a.hash || d.hostname !== "127.0.0.1" || !["postgres:", "postgresql:"].includes(d.protocol) || d.pathname !== "/lane_d_191" || d.search || d.hash) throw Error("Whole-flow requires localhost app :3140 and disposable lane_d_191 database");
 }
 export async function wholeFlowServices(secret: string) {
-  const auth = await startAuthStub(secret, 55441), files = await startPhotoStorageStub(55442);
+  const closeServer = async (server: Server) => {
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  };
+  const auth = await startAuthStub(secret, 55441);
+  const files = await startPhotoStorageStub(55442).catch(async error => {
+    await closeServer(auth);
+    throw error;
+  });
   const proxy = createServer((request, response) => {
     const storage = request.url?.startsWith("/storage/");
     const upstream = httpRequest({ hostname: "127.0.0.1", port: storage ? 55442 : 55441, path: request.url, method: request.method, headers: request.headers }, result => {
@@ -21,16 +29,23 @@ export async function wholeFlowServices(secret: string) {
     });
     upstream.on("error", () => { response.writeHead(502); response.end(); }); request.pipe(upstream);
   });
-  await new Promise<void>((resolve, reject) => { proxy.once("error", reject); proxy.listen(55440, "127.0.0.1", resolve); });
-  const closeServer = async (server: Server) => { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); };
-  return { files, async close() { await closeServer(proxy); await closeServer(auth); await files.close(); } };
+  const close = async () => {
+    await Promise.all([closeServer(proxy), closeServer(auth), files.close()]);
+  };
+  try {
+    await new Promise<void>((resolve, reject) => { proxy.once("error", reject); proxy.listen(55440, "127.0.0.1", resolve); });
+    return { files, close };
+  } catch (error) {
+    await close();
+    throw error;
+  }
 }
 export async function startWholeFlowApp(database: string): Promise<{ stop(): Promise<void> }> {
   localWholeFlow("http://127.0.0.1:3140", database);
   const env = { ...process.env, DATABASE_URL: database, DIRECT_URL: database,
     NEXT_PUBLIC_SUPABASE_URL: WHOLE_FLOW_AUTH, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_screenshots_stub", SUPABASE_SERVICE_ROLE_KEY: "", SUPABASE_SECRET_KEY: PHOTO_STORAGE_TEST_KEY,
     STRIPE_SECRET_KEY: "", STRIPE_WEBHOOK_SECRET: "", NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: "", PAYMENTS_LIVE: "", RESEND_API_KEY: "", MAPBOX_ACCESS_TOKEN: "pk.wholeflowlocal", NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN: "", GOOGLE_GENERATIVE_AI_API_KEY: "", GOOGLE_APPLICATION_CREDENTIALS: "", FCM_SERVICE_ACCOUNT_JSON: "", NEXT_TELEMETRY_DISABLED: "1", WHOLE_FLOW_TEST_NETWORK: "1", SCREENSHOT_DEV_PAGES: "" };
-  const child: ChildProcess = spawn(process.execPath, ["--import", "./tests/e2e/support/whole-flow-network.mjs", "node_modules/next/dist/bin/next", "start", "--port", "3140"], { cwd: process.cwd(), env, stdio: ["ignore", "pipe", "pipe"] });
+  const child: ChildProcess = spawn(process.execPath, ["--import", "./tests/e2e/support/whole-flow-network.mjs", "node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", "3140"], { cwd: process.cwd(), env, stdio: ["ignore", "pipe", "pipe"] });
   let output = ""; const collect = (chunk: Buffer) => { output = (output + chunk.toString()).slice(-5000); };
   child.stdout?.on("data", collect); child.stderr?.on("data", collect);
   const stop = async () => { if (child.exitCode !== null || child.signalCode !== null) return; const exited = once(child, "exit"); child.kill("SIGTERM"); await exited; };

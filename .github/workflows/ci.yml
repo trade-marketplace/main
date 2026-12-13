@@ -17,7 +17,7 @@ concurrency:
 
 env:
   NEXT_TELEMETRY_DISABLED: "1"
-  # No secrets or database: the app builds and tests run without any env vars (see .env.example).
+  # No secrets. Database services are disposable and isolated per job.
 
 jobs:
   checks:
@@ -40,7 +40,8 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - name: Check out
+      - &checkout
+        name: Check out
         uses: actions/checkout@v7
         with:
           # On a PR this is GitHub's merge commit: its first parent is the base branch, so 2 commits are enough
@@ -51,7 +52,8 @@ jobs:
       # Docs-only PRs skip the heavy steps but the job still finishes green, so a required check never sits on
       # "waiting". (A workflow-level `paths-ignore` would skip the whole workflow and block those PRs.)
       # Pushes to main always run everything. If anything goes wrong here, everything runs.
-      - name: Detect docs-only change
+      - &detect-docs
+        name: Detect docs-only change
         id: changes
         run: |
           if [ "${{ github.event_name }}" != "pull_request" ]; then
@@ -160,3 +162,81 @@ jobs:
             echo "| Build | ${{ steps.build.outcome }} |"
             echo "| E2E + accessibility | ${{ steps.e2e.outcome }} |"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # #567 needs a separate build: Next embeds the local Auth/Storage URL in the browser bundle.
+  whole-flow:
+    name: Signed-in job through queued payroll
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: lane_d_191
+        ports:
+          - 54329:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lane_d_191"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      WHOLE_FLOW_E2E_APP_URL: http://127.0.0.1:3140
+      WHOLE_FLOW_E2E_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54329/lane_d_191
+    steps:
+      - *checkout
+      - *detect-docs
+
+      - name: Set up Node
+        if: steps.changes.outputs.docs_only != 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install fixture dependencies
+        if: steps.changes.outputs.docs_only != 'true'
+        run: npm ci
+
+      - name: Migrate and seed disposable Postgres
+        if: steps.changes.outputs.docs_only != 'true'
+        env:
+          ALLOW_SEED: "1"
+          NEXT_PUBLIC_SUPABASE_URL: ""
+          SUPABASE_SECRET_KEY: ""
+          SUPABASE_SERVICE_ROLE_KEY: ""
+        run: |
+          if [[ "$WHOLE_FLOW_E2E_DATABASE_URL" != "postgresql://postgres:postgres@127.0.0.1:54329/lane_d_191" ]]; then
+            echo "::error::Whole-flow migrations require the disposable localhost database."
+            exit 1
+          fi
+          export DATABASE_URL="$WHOLE_FLOW_E2E_DATABASE_URL" DIRECT_URL="$WHOLE_FLOW_E2E_DATABASE_URL"
+          npx prisma migrate deploy
+          npx prisma db seed
+
+      - name: Build for the local Auth and Storage stand-ins
+        if: steps.changes.outputs.docs_only != 'true'
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:55440
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_screenshots_stub
+        run: npm run build
+
+      - name: Install Chromium
+        if: steps.changes.outputs.docs_only != 'true'
+        timeout-minutes: 3
+        run: npx playwright install chromium
+
+      # The spec owns teardown and starts Next with the WHOLE_FLOW_TEST_NETWORK preload.
+      - name: Run signed-in journey
+        id: journey
+        if: steps.changes.outputs.docs_only != 'true'
+        run: npx playwright test --config tests/e2e/support/whole-flow.config.ts
+
+      - name: Upload whole-flow failure report
+        if: failure() && steps.journey.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: whole-flow-report
+          path: playwright-report/
+          retention-days: 7
