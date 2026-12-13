@@ -343,7 +343,7 @@ describe("AppShellView", () => {
   it("gives a customer Home, My jobs, Messages and Post a job, with Home current", () => {
     const html = shell(SARAH);
     const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
-    expect(texts(header)).toMatch(/Home My jobs Messages , 1 unread Post a job/);
+    expect(texts(header)).toMatch(/Home My jobs Messages , 1 unread Search your jobs and help \/ Post a job/);
     expect(header).toMatch(/<a class="[^"]*topLink[^"]*" aria-current="page" href="\/dev\/components\/app-shell\?at=%2F">/);
     expect(header).not.toContain("Tradie");
   });
