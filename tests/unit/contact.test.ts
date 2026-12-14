@@ -124,3 +124,25 @@ describe("Contact page", () => {
     expect(html).toMatch(/<a[^>]*href="\/messages"[^>]*>the job page<\/a>/);
   });
 });
+
+describe("About us", () => {
+  it("pairs the local story and press enquiries with the working contact form", async () => {
+    const { default: Page, metadata } = await import("@/app/(site)/about/page");
+    const html = renderToString(await Page());
+    expect(metadata.alternates).toEqual({ canonical: "/about" });
+    expect(html.match(/<h1\b/g)).toHaveLength(1);
+    for (const text of ["Built by brothers", "Invercargill", "any job", "Press enquiries", "Something else", "Send message"]) {
+      expect(html).toContain(text);
+    }
+    expect(html).not.toContain("CTO");
+    expect(html).not.toContain("sarah@");
+  });
+
+  it("keeps signed-in people’s job support link and email", async () => {
+    viewer.current = { email: "sarah@example.test", firstName: "Sarah", role: "CUSTOMER" };
+    const { default: Page } = await import("@/app/(site)/about/page");
+    const html = renderToString(await Page());
+    expect(html).toContain('value="sarah@example.test"');
+    expect(html).toMatch(/<a[^>]*href="\/messages"[^>]*>the job page<\/a>/);
+  });
+});

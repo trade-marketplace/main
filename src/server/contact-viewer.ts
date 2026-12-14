@@ -1,0 +1,25 @@
+import "server-only";
+
+import { unstable_rethrow } from "next/navigation";
+import { headerActions } from "@/components/site/site-links";
+import { getViewer } from "@/server/auth/viewer";
+import { getDb } from "@/server/db";
+import { problemContactHref } from "@/server/messages/contact";
+
+/** Signed-in people get their address filled in and a pointer to their app (the job page). Only those two go to the browser. */
+export async function contactViewer(jobId?: string) {
+  try {
+    const viewer = await getViewer();
+    if (!viewer) return {};
+    if (viewer.role === "ADMIN") return { email: viewer.email, jobsHref: headerActions({ firstName: viewer.firstName, role: viewer.role }).app?.href };
+    let jobsHref = "/messages";
+    if (process.env.DATABASE_URL?.trim()) {
+      try { jobsHref = await problemContactHref(getDb(), viewer, jobId); }
+      catch { /* Keep the signed-in address and the protected Messages destination during a data outage. */ }
+    }
+    return { email: viewer.email, jobsHref };
+  } catch (error) {
+    unstable_rethrow(error);
+    return {};
+  }
+}

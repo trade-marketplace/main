@@ -1,0 +1,17 @@
+.story { min-width: 0; overflow-wrap: anywhere; }
+.label { margin: 0; color: var(--trade-link); font-size: var(--trade-fs-caption); font-weight: 800; text-transform: uppercase; letter-spacing: 0.12em; }
+.story h1 {
+  margin: var(--trade-space-3) 0 0;
+  font-family: var(--trade-font-heading);
+  font-variation-settings: var(--trade-display-axes);
+  font-size: clamp(var(--trade-fs-title), 5vw, calc(var(--trade-fs-display) - var(--trade-space-3)));
+  line-height: var(--trade-lh-display);
+  font-weight: 900;
+  text-wrap: balance;
+}
+.lead { margin: var(--trade-space-4) 0 0; max-width: 520px; font-size: var(--trade-fs-section); color: var(--trade-text-2); text-wrap: pretty; }
+.people { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 352px; gap: var(--trade-space-2); list-style: none; padding: 0; margin: calc(var(--trade-space-6) + var(--trade-space-1)) 0 0; }
+.people li { display: flex; flex-direction: column; text-align: center; align-items: center; font-size: var(--trade-fs-caption); color: var(--trade-text-2); text-wrap: balance; }
+.people strong { color: var(--trade-text); font-size: var(--trade-fs-body); margin-top: var(--trade-space-2); font-weight: 800; }
+.people .avatar[data-size] { width: min(100%, 84px); height: auto; aspect-ratio: 1; font-size: var(--trade-fs-price); }
+.press { margin: var(--trade-space-8) 0 0; font-size: var(--trade-fs-small); color: var(--trade-text-2); text-wrap: pretty; }

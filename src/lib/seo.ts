@@ -2,7 +2,7 @@ import type { ServiceData } from "@/lib/services";
 import { SITE_NAME, SITE_URL } from "@/lib/metadata";
 
 /** Implemented marketing routes. Dynamic service and help routes are added from their published content. */
-export const PUBLIC_SITE_PATHS = ["/", "/how-it-works", "/for-tradies", "/help", "/trust", "/contact"] as const;
+export const PUBLIC_SITE_PATHS = ["/", "/how-it-works", "/for-tradies", "/help", "/trust", "/about", "/contact"] as const;
 
 export function absoluteUrl(path: string): string {
   return new URL(path, SITE_URL).href;
