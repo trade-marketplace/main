@@ -1,4 +1,5 @@
 import { customerJobReturn } from "./customer-job";
+import { myWorkReturn } from "./my-work";
 
 export const SEARCH_LIMIT = 100;
 
@@ -13,9 +14,9 @@ export type SearchPreview = {
   suggestions: SearchSuggestion[];
 };
 
-/** Both roles use /dashboard, but only customer jobs accept the My jobs list context. */
+/** Both roles use /dashboard. Only carry filters recognized by the viewer’s own list. */
 export function searchSuggestionHref(item: SearchSuggestion, customer: boolean, currentPath: string): string {
-  if (!customer || item.jobNumber === undefined) return item.href;
-  const from = customerJobReturn(currentPath);
-  return from === "/" ? item.href : `${item.href}?${new URLSearchParams({ from })}`;
+  if (item.jobNumber === undefined) return item.href;
+  const from = customer ? customerJobReturn(currentPath) : myWorkReturn(currentPath);
+  return !from || from === "/" ? item.href : `${item.href}?${new URLSearchParams({ from })}`;
 }
