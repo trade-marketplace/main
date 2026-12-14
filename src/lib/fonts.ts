@@ -7,8 +7,8 @@ export type FontPreload = {
 };
 
 export const FONT_PRELOADS: readonly FontPreload[] = [
-  // Trade Display + Trade UI: one 326 KB variable file. Needed for every word on every page.
-  { href: "/fonts/roboto-flex/RobotoFlex.woff2", fetchPriority: "high" },
+  // Trade Display + Trade UI: one variable file with the three web axes. Needed for every word on every page.
+  { href: "/fonts/roboto-flex/RobotoFlex-Web.woff2", fetchPriority: "high" },
   // The subset is small enough to preload at normal browser priority.
   { href: "/fonts/material-symbols/MaterialSymbolsRounded.woff2", fetchPriority: "auto" },
 ];

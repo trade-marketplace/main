@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 from fontTools import subset
+from fontTools.varLib.instancer import instantiateVariableFont
 from fontTools.ttLib import TTFont
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -47,6 +48,8 @@ def main():
     subsetter = subset.Subsetter(options=options)
     subsetter.populate(unicodes=[code for code in font.getBestCmap() if code < 128])
     subsetter.subset(font)
+    # Only FILL varies in Icon.module.css. Retain both outline and solid in the same file.
+    instantiateVariableFont(font, {"wght": 400, "GRAD": 0, "opsz": 24}, inplace=True)
     font.save(TARGET)
     print(f"{len(kept)} icon names: {SOURCE.stat().st_size:,} → {TARGET.stat().st_size:,} bytes")
 

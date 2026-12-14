@@ -1,7 +1,14 @@
 import "server-only";
 import { z } from "zod";
 import { createPrivateKey } from "node:crypto";
-import { firebaseWebSchema } from "@/lib/browser-push";
+
+const firebaseWebSchema = z.object({
+  apiKey: z.string().min(10).max(256), authDomain: z.string().min(1).max(253),
+  projectId: z.string().regex(/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/),
+  messagingSenderId: z.string().regex(/^\d+$/), appId: z.string().min(1).max(200),
+  vapidKey: z.string().min(60).max(200).regex(/^[\w-]+$/),
+}).strict();
+export type FirebaseWebConfig = z.infer<typeof firebaseWebSchema>;
 
 const account = z.object({ project_id: z.string(), client_email: z.email(), private_key: z.string().min(100).max(20_000) });
 export function firebaseCredentials(env: Record<string, string | undefined> = process.env) {

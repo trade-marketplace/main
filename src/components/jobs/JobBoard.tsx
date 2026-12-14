@@ -1,12 +1,13 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Button } from "@/components/Button";
 import { TextLink } from "@/components/TextLink";
 import { useOptionalSessionExpired } from "@/components/auth/SessionExpired";
 import { JobTile } from "@/components/cards/JobTile";
-import { BoardMap, BoardMapSkeleton } from "./BoardMap";
+import { BoardMapSkeleton } from "./BoardMapSkeleton";
 import { SegmentedControl, Tabs } from "@/components/data/Tabs";
 import { CheckboxField } from "@/components/forms/ChoiceFields";
 import { SelectField } from "@/components/forms/TextFields";
@@ -20,7 +21,10 @@ import { BOARD_TRADES, BOARD_WHEN, BoardUpdateRequests, boardAlertsRoute, boardS
 import { loadJobBoardAction, newBoardJobsAction } from "@/server/jobs/board-actions";
 import styles from "./board.module.css";
 import phoneStyles from "./phone-map.module.css";
-import { PhoneMap } from "./PhoneMap";
+
+// The grid can render and filter jobs without fetching either interactive map.
+const BoardMap = dynamic(() => import("./BoardMap").then(module => module.BoardMap), { loading: BoardMapSkeleton });
+const PhoneMap = dynamic(() => import("./PhoneMap").then(module => module.PhoneMap), { loading: BoardMapSkeleton });
 
 const LIVE_SOURCE: BoardSource = { load: loadJobBoardAction, updates: newBoardJobsAction };
 const kindItems: { value: BoardKind; label: string }[] = [{ value: "all", label: "All jobs" }, { value: "ready", label: "Ready to claim" }, { value: "estimate", label: "Needs a quote" }, { value: "bounty", label: "Quote bounty" }];
@@ -188,8 +192,8 @@ export function JobBoard({ initial, ownerId, source = LIVE_SOURCE, previewState,
             : !board?.cards.length ? <div className={styles.empty}><EmptyState icon="search_off" title="No jobs match that." message="Try fewer filters."
               action={<Button onClick={() => meta && meta.distanceKm < meta.maxDistanceKm ? update({ distance: meta.maxDistanceKm }) : resetFilters()}>{meta && meta.distanceKm < meta.maxDistanceKm ? "Widen distance" : "Reset filters"}</Button>}
               secondaryAction={<TextLink href={alerts}>Alerts settings</TextLink>} /><p>Need to change your work area? <TextLink href={boardSettingsRoute("/profile/area", returnTo).href} inline>Change it</TextLink>.</p></div>
-            : <><div className={styles.grid}>{board.cards.map(card => <div key={card.id} className={styles.card}>
-              <JobTile href={previewState ? `/dev/components/job-board?state=detail${query.entry === "all" ? "&view=all" : ""}&from=${encodeURIComponent(returnTo)}` : boardJobHref(card.id, returnTo)} title={card.title} photo={card.photoUrl}
+            : <><div className={styles.grid}>{board.cards.map((card, index) => <div key={card.id} className={styles.card}>
+              <JobTile href={previewState ? `/dev/components/job-board?state=detail${query.entry === "all" ? "&view=all" : ""}&from=${encodeURIComponent(returnTo)}` : boardJobHref(card.id, returnTo)} title={card.title} photo={card.photoUrl} priorityPhoto={index === 0}
                 meta={`${boardDistanceLabel(card.distanceKm)} · ${card.suburb}`} tag={boardCardTag(card)} saved={saved.includes(card.id)} onSavedChange={value => save(card.id, value)} shape="tall" headingLevel={2} />
               <div className={styles.cardFooter}><strong>{card.tradeLabel}</strong><span>{boardCardWhen(card, query.when)}</span></div>
             </div>)}</div>{more && <LoadingRegion loading label="Loading more jobs" skeleton={<BoardSkeleton count={4} />} />}

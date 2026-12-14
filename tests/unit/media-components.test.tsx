@@ -136,6 +136,12 @@ describe("PhotoPicker", () => {
 });
 
 describe("PhotoGallery", () => {
+  it("lets the job cover load immediately and keeps other photos lazy", () => {
+    const html = renderToString(<PhotoGallery priorityCover photos={[{ src: "/a.jpg", alt: "Cover" }, { src: "/b.jpg", alt: "Detail" }]} />);
+    expect(html).toMatch(/<img [^>]*src="\/a.jpg"[^>]*loading="eager"[^>]*fetchPriority="high"/i);
+    expect(html).toMatch(/<img [^>]*src="\/b.jpg"[^>]*loading="lazy"/);
+  });
+
   it("makes each photo a button that opens the viewer, named with its place and description", () => {
     const html = renderToString(<PhotoGallery photos={[{ src: "/a.jpg", alt: "Old wiring" }, { src: "/b.jpg", alt: "Switchboard" }]} />);
     expect(html.match(/aria-haspopup="dialog"/g)).toHaveLength(2);

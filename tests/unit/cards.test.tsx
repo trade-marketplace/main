@@ -77,6 +77,11 @@ describe("<JobTile>", () => {
     expect(html).toContain('class="tm-lift tileWrap"');
   });
 
+  it("prioritises the board cover only when requested", () => {
+    expect(tile()).toContain('loading="lazy"');
+    expect(tile({ priorityPhoto: true })).toMatch(/<img [^>]*loading="eager"[^>]*fetchPriority="high"/i);
+  });
+
   it("words each kind of tag", () => {
     expect(tile({ tag: { kind: "estimate" } })).toContain(">Needs a quote</span>");
     expect(tile({ tag: { kind: "estimated" } })).toMatch(/>bolt<\/span>Quoted<\/span>/);
