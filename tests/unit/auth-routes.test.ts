@@ -77,6 +77,14 @@ describe("decideRoute: wrong role", () => {
     }
   });
 
+  it("lets the editor handle customer 404s without opening other tradie routes", () => {
+    expect(decideRoute("/profile/public/", customer)).toEqual({ action: "allow" });
+    expect(decideRoute("/profile/public", tradie)).toEqual({ action: "allow" });
+    expect(decideRoute("/profile/public", office)).toEqual({ action: "redirect", to: "/admin" });
+    expect(decideRoute("/profile/public", null)).toEqual({ action: "redirect", to: "/login?next=%2Fprofile%2Fpublic" });
+    expect(decideRoute("/profile/public/other", customer)).toEqual({ action: "redirect", to: "/" });
+  });
+
   it("keeps customers and tradies out of the office", () => {
     expect(decideRoute("/admin", customer)).toEqual({ action: "redirect", to: "/" });
     expect(decideRoute("/admin/payouts", tradie)).toEqual({ action: "redirect", to: "/jobs" });

@@ -54,6 +54,9 @@ const RULES: readonly Rule[] = [
   { pattern: /^\/receipts(\/.*)?$/, access: { kind: "roles", roles: CUSTOMER } },
   { pattern: /^\/profile\/(payments|addresses)(\/.*)?$/, access: { kind: "roles", roles: CUSTOMER } },
 
+  // The editor returns a 404 for customers. Let the page check the role before it reads the profile.
+  { pattern: /^\/profile\/public$/, access: { kind: "roles", roles: APP_USER } },
+
   // Tradie only. `/jobs` itself is the job board; a job's own page is shared (below).
   { pattern: /^\/jobs$/, access: { kind: "roles", roles: TRADIE } },
   { pattern: /^\/jobs\/[^/]+\/(book|complete|help)$/, access: { kind: "roles", roles: TRADIE } },
