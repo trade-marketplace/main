@@ -134,6 +134,7 @@ describe("the runner", () => {
       "extra-work-reminder",
       "job-pings",
       "price-expiry",
+      "job-ping-push",
     ]);
   });
   it("shares one physical deadline without treating the injected business clock as elapsed runtime", async () => {

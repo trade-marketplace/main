@@ -20,6 +20,8 @@ import { BOARD_TRADES, BOARD_WHEN, BoardUpdateRequests, boardAlertsRoute, boardS
 import { loadJobBoardAction, newBoardJobsAction } from "@/server/jobs/board-actions";
 import styles from "./board.module.css";
 import phoneStyles from "./phone-map.module.css";
+import { JobPingCard } from "./JobPingCard";
+import pingStyles from "./job-ping.module.css";
 import { PhoneMap } from "./PhoneMap";
 
 const LIVE_SOURCE: BoardSource = { load: loadJobBoardAction, updates: newBoardJobsAction };
@@ -175,13 +177,16 @@ export function JobBoard({ initial, ownerId, source = LIVE_SOURCE, previewState,
         {storageError && <InlineError message="Couldn’t save your jobs on this browser. Check your browser storage and try again." />}
         {error && !cacheChanged && <InlineError message="Can’t load your jobs. Check your connection and try again." onRetry={() => load()} />}
         {newCount > 0 && <div className={styles.newJobs}><Button size="sm" onClick={() => load()} disabled={!online ? "You’re offline" : busy}>{newCount} new {newCount === 1 ? "job" : "jobs"}</Button></div>}
-        <div id="board-cards"><LoadingRegion loading={(busy || !hydrated) && !keepPhoneMap} label="Loading your jobs" skeleton={query.view === "map" ? <BoardMapSkeleton /> : <BoardSkeleton />}>
+        <div id="board-cards" tabIndex={-1} className={pingStyles.container}><LoadingRegion loading={(busy || !hydrated) && !keepPhoneMap} label="Loading your jobs" skeleton={query.view === "map" ? <BoardMapSkeleton /> : <BoardSkeleton />}>
           {cacheChanged ? <ErrorState className={styles.empty} title="Can’t load your jobs" message="Check your connection and try again." onRetry={() => load()} />
             : !result.ok ? <ErrorState className={styles.empty} title={result.error === "forbidden" ? "Trade account required" : "Can’t load your jobs"} message="Check your connection and try again." onRetry={() => load()} />
             : meta?.blocked ? <><div className={query.view === "map" && meta.blocked === "worker-paused" ? phoneStyles.desktop : undefined}><EmptyState className={styles.empty} icon="verified_user" title={meta.blocked === "worker-paused" ? "Your account is paused" : meta.blocked === "work-area-required" ? "Set your work area" : "Get verified to see jobs"}
               message={meta.blocked === "email-required" ? "Confirm your email to continue." : meta.blocked === "worker-paused" ? "Contact us to get back to work." : meta.blocked === "work-area-required" ? "Choose your suburb and travel radius." : "We need to check your ID before you can see jobs."}
               action={<Button href={meta.blocked === "work-area-required" ? boardSettingsRoute("/profile/area", returnTo).href : contact}>{meta.blocked === "work-area-required" ? "Set your work area" : "Contact us"}</Button>} /></div>{query.view === "map" && meta.blocked === "worker-paused" && <PhoneMap cards={[]} query={query} config={meta.map} serverNow={Date.parse(board?.before ?? "") || 0} onKindChange={kind => update({kind})} />}</>
-            : query.view === "map" ? <><BoardMap cards={board?.cards ?? []} counts={board?.counts} query={query} ownerId={ownerId} config={meta?.map} serverNow={Date.parse(board?.before ?? "") || 0} onKindChange={kind => update({ kind })} previewState={previewState} previewBasePath={pathname} onLoadMore={board?.nextCursor ? () => load(true) : undefined} loadingMore={more} loading={busy || !hydrated} />
+            : query.view === "map" ? <>
+              {(!previewState || previewState.startsWith("ping-")) && <JobPingCard key={ownerId} ownerId={ownerId} cards={board?.cards ?? []}
+                back={previewState ? href(query) : returnTo} preview={previewState} />}
+              <BoardMap cards={board?.cards ?? []} counts={board?.counts} query={query} ownerId={ownerId} config={meta?.map} serverNow={Date.parse(board?.before ?? "") || 0} onKindChange={kind => update({ kind })} previewState={previewState} previewBasePath={pathname} onLoadMore={board?.nextCursor ? () => load(true) : undefined} loadingMore={more} loading={busy || !hydrated} />
               {more && <div className={!previewState ? phoneStyles.desktop : undefined}><LoadingRegion loading label="Loading more jobs" skeleton={<BoardMapSkeleton />} /></div>}
               {board?.nextCursor && <div className={styles.more + (!previewState ? " " + phoneStyles.desktop : "")}><Button variant="secondary" loading={more} disabled={!online ? "You’re offline" : false} onClick={() => load(true)}>Load more jobs</Button></div>}
             </>

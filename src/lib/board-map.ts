@@ -70,5 +70,5 @@ export function boardMapPreviewReturn(value: unknown): string {
     return `${result}${flags.size ? `&${flags}` : ""}`;
   } catch { return fallback; }
 }
-export const BOARD_MAP_STATES = ["ready", "pin-open", "bounty-open", "row-hover", "clustered", "chips-estimate", "nothing-in-view", "no-location", "legend-closed", "map-unavailable", "empty", "error", "offline", "loading"] as const;
+export const BOARD_MAP_STATES = ["ready", "ping-ready", "ping-bounty", "ping-loading", "ping-empty", "ping-offline", "ping-error", "ping-queued", "pin-open", "bounty-open", "row-hover", "clustered", "chips-estimate", "nothing-in-view", "no-location", "legend-closed", "map-unavailable", "empty", "error", "offline", "loading"] as const;
 export type BoardMapState = typeof BOARD_MAP_STATES[number];

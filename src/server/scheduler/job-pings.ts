@@ -1,5 +1,7 @@
 import "server-only";
 
+import { enqueuePingPush } from "@/server/notifications/ping-push";
+import { jobPingQuietHours } from "@/lib/job-ping";
 import { Prisma } from "@/generated/prisma/client";
 import { databaseSchema } from "@/server/database-client";
 import { createNotify, notificationId } from "@/server/notifications/notify";
@@ -17,10 +19,7 @@ function canBePinged(status: PingStatus, worker: EligibilityWorker, job: Eligibi
   return status === "BOOKABLE" ? canClaim(worker, job, context) : eligibilityFailure(worker, job, "discover", context) === null;
 }
 
-export function jobPingQuietHours(now: Date): boolean {
-  const hour = Number(new Intl.DateTimeFormat("en-NZ", { timeZone: "Pacific/Auckland", hour: "numeric", hourCycle: "h23" }).format(now));
-  return hour >= 21 || hour < 7;
-}
+export { jobPingQuietHours };
 
 /** Legacy bounty notifications have a different durable source id and do not spend this rule's cap. */
 async function hasDailyCap(tx: Prisma.TransactionClient, userId: string, since: Date): Promise<boolean> {
@@ -33,10 +32,21 @@ async function hasDailyCap(tx: Prisma.TransactionClient, userId: string, since: 
       orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50,
       ...(cursor && { cursor, skip: 1 }), select: { id: true, type: true, payload: true },
     });
+    // New rows carry only job identifiers. Reconstruct their source id from the status history.
+    // A ping created within the last day can refer to a status entered up to one day earlier.
+    const jobIds = rows.flatMap(({ payload }) => payload && typeof payload === "object" && !Array.isArray(payload) &&
+      typeof payload.jobId === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(payload.jobId) && !("enteredAt" in payload) ? [payload.jobId] : []);
+    const history = jobIds.length ? await tx.jobStatusHistory.findMany({
+      where: { jobId: { in: jobIds }, toStatus: { in: ["BOOKABLE", "QUOTE_BOUNTY"] }, createdAt: { gte: new Date(since.getTime() - DAY) } },
+      select: { jobId: true, toStatus: true, createdAt: true },
+    }) : [];
+    const pingIds = new Set(history.map(h => notificationId(`job-ping:${h.toStatus}:${h.jobId}:${h.createdAt.toISOString()}`, userId)));
     for (const row of rows) {
       const payload = row.payload && typeof row.payload === "object" && !Array.isArray(row.payload) ? row.payload : {};
       const status = row.type === "job.ready_to_claim" ? "BOOKABLE" : "QUOTE_BOUNTY";
-      if (typeof payload.jobId === "string" && typeof payload.enteredAt === "string" && row.id === notificationId(`job-ping:${status}:${payload.jobId}:${payload.enteredAt}`, userId) && ++count >= CAP) return true;
+      const legacy = typeof payload.jobId === "string" && typeof payload.enteredAt === "string" &&
+        row.id === notificationId(`job-ping:${status}:${payload.jobId}:${payload.enteredAt}`, userId);
+      if ((legacy || pingIds.has(row.id)) && ++count >= CAP) return true;
     }
     if (rows.length < 50) return false;
     cursor = { id: rows[rows.length - 1].id };
@@ -104,9 +114,10 @@ export const jobPings: SchedulerRule = {
             const allowed = canBePinged(candidate.status, worker, job, eligibility);
             if (allowed && !await hasDailyCap(tx, worker.id, since)) recipients.push(worker.id);
           }
-          await createNotify(tx)(candidate.status === "BOOKABLE" ? "job.ready_to_claim" : "bounty.available", recipients, {
-            eventId: `job-ping:${candidate.status}:${job.id}:${latest.createdAt.toISOString()}`, payload: { jobId: job.id, jobNumber: job.jobNumber, enteredAt: latest.createdAt.toISOString() },
+          const { notifications } = await createNotify(tx)(candidate.status === "BOOKABLE" ? "job.ready_to_claim" : "bounty.available", recipients, {
+            eventId: `job-ping:${candidate.status}:${job.id}:${latest.createdAt.toISOString()}`, payload: { jobId: job.id, jobNumber: job.jobNumber },
           });
+          await enqueuePingPush(tx, notifications, job.id, context.now);
           await createAudit(tx)(SYSTEM_ACTOR, "job.pings_sent", { type: "jobs", id: job.id }, null, { status: candidate.status, enteredAt: latest.createdAt.toISOString(), recipients: recipients.length });
           return "done";
         }, { timeout: Math.min(30_000, remaining), maxWait: Math.min(2_000, remaining) });

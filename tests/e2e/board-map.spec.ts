@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import pg from "pg";
 import { expect, test, type Page } from "@playwright/test";
+import { jobPingQuietHours } from "../../src/lib/job-ping";
 import { BOARD_MAP_STATES } from "../../src/lib/board-map";
 import { expectNoA11yViolations } from "./support/a11y";
 import { SECURITY_PASSWORD, SECURITY_TRADIE, SECURITY_USER, startSecurityAuthStub } from "./support/security-auth-stub";
@@ -153,6 +154,86 @@ test.describe("real board map journeys", () => {
     await page.goto(`${app}/login?next=${encodeURIComponent(board)}`); await page.getByLabel("Email", { exact: true }).fill(SECURITY_TRADIE.email); await page.getByLabel("Password", { exact: true }).fill(SECURITY_PASSWORD);
     await page.getByRole("button", { name: "Log in", exact: true }).click(); await expect(page).toHaveURL(`${app}${board}`); await expect(desktopMap(page).getByRole("heading", { name: `${expected} jobs in view`, exact: true })).toBeVisible();
   }
+  test("a signed-in alert shows only worker earnings and Skip persists on the push destination", async ({ page }) => {
+    await fakeProvider(page);
+    await login(page);
+    const { rows: [pricing] } = await db.query(
+      "SELECT j.price_cents AS total, p.worker_gross_cents + p.holiday_pay_cents AS earn FROM jobs j JOIN job_pricing p ON p.job_id=j.id WHERE j.id=$1",
+      [ids.ready],
+    );
+    expect(pricing.total).toBeGreaterThan(pricing.earn);
+    const money = new Intl.NumberFormat("en-NZ", { style: "currency", currency: "NZD" });
+    const customerTotal = money.format(pricing.total / 100);
+    const alert = page.getByRole("region", { name: "Nearby job alert" });
+    // Capture the real server action response before Chromium discards the body on navigation.
+    const pings: string[] = [];
+    const destination = `${app}/jobs?view=map`;
+    await page.route(destination, async route => {
+      if (route.request().postData() !== JSON.stringify([SECURITY_TRADIE.id])) return route.continue();
+      const response = await route.fetch();
+      pings.push(await response.text());
+      await route.fulfill({ response });
+    });
+    const recipient = [SECURITY_TRADIE.id, ids.ready];
+    const { rows: [worker] } = await db.query("SELECT available FROM worker_profiles WHERE user_id=$1", [SECURITY_TRADIE.id]);
+    const notification = "FROM notifications WHERE user_id=$1 AND type='job.ready_to_claim' AND payload->>'jobId'=$2";
+    try {
+      await db.query("UPDATE worker_profiles SET available=true WHERE user_id=$1", [SECURITY_TRADIE.id]);
+      // The ready job entered its status first. Run the real rule for one job, without a push transport.
+      const scheduler = new URL("../../src/server/scheduler/job-pings.ts", import.meta.url).href;
+      const client = new URL("../../src/server/database-client.ts", import.meta.url).href;
+      const code = `import {createDatabaseClient} from ${JSON.stringify(client)};
+        import {jobPings} from ${JSON.stringify(scheduler)};
+        const db=createDatabaseClient(process.env.BOARD_MAP_E2E_DATABASE_URL);
+        try { const result=await jobPings.run({db,now:new Date(),limit:1}); if(result.failed) throw Error("Job ping rule failed"); }
+        finally {await db.$disconnect();}`;
+      await promisify(execFile)(process.execPath, ["--conditions=react-server", "--import", "tsx", "--input-type=module", "-e", code]);
+      const mapResponse = await page.goto(destination);
+      await expect.poll(() => pings.length, { timeout: 15_000 }).toBeGreaterThan(0);
+      const ping = pings[0];
+      if (jobPingQuietHours(new Date())) {
+        test.info().annotations.push({ type: "quiet hours", description: "Verifying suppression during Auckland quiet hours." });
+        expect((await db.query(`SELECT read_at ${notification}`, recipient)).rows).toEqual([]);
+        expect(ping).toContain('"ping":null');
+        await expect(alert).toHaveCount(0);
+        return;
+      }
+      expect((await db.query(`SELECT read_at ${notification}`, recipient)).rows).toEqual([{ read_at: null }]);
+      expect(ping).toContain(`"earnCents":${pricing.earn}`);
+      for (const payload of [ping, await mapResponse!.text()]) {
+        expect(payload).not.toMatch(/priceCents|price_cents|customerPrice|Private map street/);
+        expect(payload).not.toMatch(new RegExp(`\\b${pricing.total}\\b`));
+        expect(payload).not.toContain(customerTotal);
+      }
+      await expect(alert).toContainText(title("ready"));
+      await expect(alert).toContainText(money.format(pricing.earn / 100));
+      await expect(alert.getByRole("link", { name: "See job" })).toHaveAttribute("href", new RegExp(ids.ready));
+      await expect(page.locator("body")).not.toContainText(customerTotal);
+      for (const viewport of VIEWPORTS) {
+        await page.setViewportSize(viewport);
+        await expect(alert).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      }
+      await expectNoA11yViolations(page);
+      await alert.getByRole("link", { name: "See job" }).click();
+      await expect(page.getByRole("heading", { name: title("ready"), exact: true })).toBeVisible();
+      await expect(page.locator("body")).not.toContainText(customerTotal);
+      await page.getByRole("main").getByRole("link", { name: "Back to jobs", exact: true }).click();
+      await expect(page).toHaveURL(destination);
+      await expect(alert).toContainText(title("ready"));
+      await alert.getByRole("button", { name: "Skip" }).press("Enter");
+      await expect(alert).toHaveCount(0);
+      expect((await db.query(`SELECT read_at ${notification}`, recipient)).rows).toEqual([{ read_at: expect.any(Date) }]);
+      pings.length = 0;
+      await page.reload();
+      await expect.poll(() => pings[0], { timeout: 15_000 }).toContain('"ping":null');
+      await expect(alert).toHaveCount(0);
+      await expect(page.getByRole("list", { name: "Jobs in view" })).toContainText(title("ready"));
+    } finally {
+      await db.query(`DELETE ${notification}`, recipient);
+      await db.query("UPDATE worker_profiles SET available=$2 WHERE user_id=$1", [SECURITY_TRADIE.id, worker.available]);
+    }
+  });
   test("real map → keyboard pin → job → Back and Grid keep all filters at five widths", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 1000 }); await fakeProvider(page); await login(page);
     const response = await page.goto(`${app}${board}`), html = await response!.text();
