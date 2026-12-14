@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/Button";
 import { Icon } from "@/components/Icon";
+import { InstallCard } from "@/components/InstallCard";
 import { TextLink } from "@/components/TextLink";
 import { CategoryRail, CategoryTile } from "@/components/cards/CategoryTile";
 import { EmptyCard } from "@/components/cards/EmptyCard";
@@ -54,6 +55,7 @@ export function CustomerHome({ result, loading = false, previewOffline = false }
         <OfflineBanner sticky={false} online={previewOffline ? false : undefined} onRetry={() => router.refresh()} className={styles.notice} />
         {data?.outside && <Banner tone="info" title={`We’re in ${coverage.name}.`} className={styles.notice} action={<TextLink inline href={start("")}>Join the waitlist</TextLink>}>Not in your area yet.</Banner>}
       </div>
+      {data && !loading && online && <div className={styles.install}><InstallCard /></div>}
       <div className={styles.columns}>
         <div className={styles.jobs}><LoadingRegion loading={loading} label="Loading your jobs" skeleton={<JobRowSkeleton count={3} />}>
           {!result.ok ? <div className={styles.card}><ErrorState title="Can’t load your jobs" message="Check your connection and try again." onRetry={() => router.refresh()} /></div> : <>

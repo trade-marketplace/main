@@ -7,6 +7,7 @@
 .startButton { height: var(--trade-btn-h); font-size: var(--trade-fs-section); }
 .content { margin-top: calc(-1 * var(--trade-space-12)); padding-bottom: var(--trade-space-12); position: relative; }
 .categories { margin-top: 0; margin-bottom: var(--trade-space-8); }
+.install:not(:empty) { margin-bottom: var(--trade-space-6); }
 .notices:empty { display: none; }
 .notice { padding: var(--trade-space-4) !important; margin-bottom: var(--trade-space-5); border-radius: var(--trade-radius-field); }
 .columns { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--trade-space-8); align-items: start; }

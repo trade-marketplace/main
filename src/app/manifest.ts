@@ -5,7 +5,7 @@ import { tokenColour } from "@/server/brand-colours";
 
 // The web app manifest, served at /manifest.webmanifest (#218, mockup `w-meta`: name, short_name "TradeMkt",
 // theme Forest, background Paper, standalone). Icons come from scripts/brand/icons.mjs.
-// The "Add to home screen" card is the "Install as app (PWA)" task (G08), not this file.
+// The browser builds the launch splash from these icons, name and Paper background (G08).
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
