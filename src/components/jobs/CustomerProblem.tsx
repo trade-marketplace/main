@@ -12,6 +12,7 @@ import { TextAreaField, TextField } from "@/components/forms/TextFields";
 import { Banner } from "@/components/overlays/Banner";
 import type { AuthFailure } from "@/lib/auth/results";
 import { CUSTOMER_PROBLEM_ERRORS, customerProblemHref, customerProblemSchema, type CustomerProblemContext, type CustomerProblemInput, type CustomerProblemReceipt, type CustomerProblemResult, type CustomerProblemState } from "@/lib/customer-problem";
+import { retryGuidance, UploadRateLimitError } from "@/lib/rate-limit";
 import { uploadSupportPhotoClient } from "@/lib/support-photo-upload";
 import { reportCustomerProblemAction } from "@/server/jobs/customer-problem-actions";
 import styles from "./customer-problem.module.css";
@@ -45,7 +46,7 @@ export function CustomerProblem({ job, initialReport = null, state = "form", pre
       setPhotos(previous => previous.map(item => item.id === photo.id ? { ...item, path, failed: false } : item));
     } catch (cause) {
       setPhotos(previous => previous.map(item => item.id === photo.id ? { ...item, failed: true } : item));
-      setError(cause instanceof Error && cause.message === "photo-too-large" ? CUSTOMER_PROBLEM_ERRORS["photo-too-large"] : CUSTOMER_PROBLEM_ERRORS["photos-pending"]);
+      setError(cause instanceof UploadRateLimitError ? cause.message : cause instanceof Error && cause.message === "photo-too-large" ? CUSTOMER_PROBLEM_ERRORS["photo-too-large"] : CUSTOMER_PROBLEM_ERRORS["photos-pending"]);
     }
   }
   async function addPhotos(files: FileList | null) {
@@ -78,7 +79,7 @@ export function CustomerProblem({ job, initialReport = null, state = "form", pre
         setReport(result.report);
         if (!preview) router.replace(customerProblemHref(job.id, result.report.id, backHref));
         requestAnimationFrame(() => sentHeading.current?.focus());
-      } else setError(CUSTOMER_PROBLEM_ERRORS[result.error] ?? CUSTOMER_PROBLEM_ERRORS.unavailable);
+      } else setError(retryGuidance(result, CUSTOMER_PROBLEM_ERRORS[result.error] ?? CUSTOMER_PROBLEM_ERRORS.unavailable, "Too many requests."));
     } catch { setError(CUSTOMER_PROBLEM_ERRORS.unavailable); }
     finally { pending.current = false; setBusy(false); }
   }

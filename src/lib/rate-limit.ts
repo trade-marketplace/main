@@ -42,3 +42,19 @@ export function waitText(seconds: number): string {
 export function tryAgainText(seconds: number): string {
   return `Try again in ${waitText(seconds)}.`;
 }
+
+export function isRetryDelay(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0;
+}
+
+/** The delay belongs to this attempt. Keep the existing error when a response has no delay. */
+export function retryGuidance(result: { error: string; retryAfter?: number }, fallback: string, reason = "Too many messages.") {
+  if (result.error !== "try-later" || !isRetryDelay(result.retryAfter)) return fallback;
+  return `${reason} ${tryAgainText(result.retryAfter)}`;
+}
+
+export class UploadRateLimitError extends Error {
+  constructor(readonly retryAfter: number) {
+    super(`Too many tries. ${tryAgainText(retryAfter)}`);
+  }
+}

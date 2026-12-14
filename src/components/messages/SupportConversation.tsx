@@ -10,6 +10,7 @@ import { EmptyState, ErrorState, InlineError, OfflineBanner, SkeletonText, useOn
 import { TextAreaField } from "@/components/forms";
 import { MessageBubble } from "./MessageBubble";
 import { messageDraftKey, type MessageResult } from "@/lib/problem-threads";
+import { retryGuidance } from "@/lib/rate-limit";
 import { SUPPORT_ERRORS, type SupportConversation, type SupportMessageInput } from "@/lib/support";
 import { supportReturn, supportThreadHref } from "@/lib/support-return";
 import { markSupportThreadReadAction, sendSupportMessageAction } from "@/server/messages/support-actions";
@@ -40,7 +41,7 @@ export function SupportReplyComposer({ viewerId, threadId, online, send = sendSu
     try {
       const result = await send(threadId, { text, requestKey: stable });
       if (result.ok) { setText(""); requestKey.current = null; try { localStorage.removeItem(key); } catch {} focusAfterSend.current = true; onSent(); }
-      else if (!session?.check(result, { resend: () => form.current?.requestSubmit() })) setError(SUPPORT_ERRORS[result.error] ?? SUPPORT_ERRORS.unavailable);
+      else if (!session?.check(result, { resend: () => form.current?.requestSubmit() })) setError(retryGuidance(result, SUPPORT_ERRORS[result.error] ?? SUPPORT_ERRORS.unavailable));
     } catch { setError(SUPPORT_ERRORS.unavailable); }
     finally { setSending(false); }
   }

@@ -14,6 +14,7 @@ import { Banner } from "@/components/overlays/Banner";
 import { MessageBubble } from "@/components/messages/MessageBubble";
 import { OFFICE_SUPPORT_PAGE_SIZE, OFFICE_SUPPORT_PATH, officeSupportJobHref, officeSupportSearch, officeSupportThreadHref, type OfficeSupportQuery } from "@/lib/office-support";
 import { messageDraftKey, type MessageResult } from "@/lib/problem-threads";
+import { retryGuidance } from "@/lib/rate-limit";
 import { SUPPORT_ERRORS } from "@/lib/support";
 import type { AuthFailure } from "@/lib/auth/results";
 import { markOfficeSupportReadAction, sendOfficeSupportMessageAction } from "@/server/office/support-actions";
@@ -117,7 +118,7 @@ export function OfficeSupportConversation({ query, data, loading = false, previe
 function OfficeReply({ detail, online, preview, send, checkSession, onSent }: { detail: PrivateDetail; online: boolean; preview?: string; send: OfficeReplyActions["send"]; checkSession: (result: MessageResult | AuthFailure, resend: () => void) => boolean; onSent: () => void }) {
   const area = useRef<HTMLTextAreaElement>(null), form = useRef<HTMLFormElement>(null), pending = useRef(false), request = useRef<string | null>(null), focusAfterSend = useRef(false);
   const key = messageDraftKey(detail.viewerId, `office-support-${detail.conversation.id}`);
-  const [text, setText] = useState(preview && preview !== "sent" ? "Thanks. We’ll check your account details." : ""), [ready, setReady] = useState(false), [busy, setBusy] = useState(preview === "sending"), [failed, setFailed] = useState(preview === "send-error" ? "unavailable" : ""), [sent, setSent] = useState(preview === "sent");
+  const [text, setText] = useState(preview && preview !== "sent" ? "Thanks. We’ll check your account details." : ""), [ready, setReady] = useState(false), [busy, setBusy] = useState(preview === "sending"), [failed, setFailed] = useState(preview === "send-error" ? SUPPORT_ERRORS.unavailable : ""), [sent, setSent] = useState(preview === "sent");
   useEffect(() => { if (!busy && focusAfterSend.current) { focusAfterSend.current = false; area.current?.focus(); } }, [busy]);
   useEffect(() => {
     let active = true;
@@ -139,13 +140,13 @@ function OfficeReply({ detail, online, preview, send, checkSession, onSent }: { 
       const result = await send(detail.conversation.id, { text, photoPaths: [], requestKey: request.current });
       if (checkSession(result, () => form.current?.requestSubmit())) return;
       if (result.ok) { edit(""); request.current = null; setSent(true); focusAfterSend.current = true; onSent(); }
-      else setFailed(result.error);
-    } catch { setFailed("unavailable"); }
+      else setFailed(retryGuidance(result, SUPPORT_ERRORS[result.error] ?? SUPPORT_ERRORS.unavailable));
+    } catch { setFailed(SUPPORT_ERRORS.unavailable); }
     finally { pending.current = false; setBusy(false); }
   }
   function keyboard(event: KeyboardEvent<HTMLTextAreaElement>) { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }
   return <form ref={form} className={styles.composer} onSubmit={submit} data-offline-queue="off">
-    {failed && <Banner tone="alert" live className={styles.notice}>{SUPPORT_ERRORS[failed] ?? SUPPORT_ERRORS.unavailable}</Banner>}
+    {failed && <Banner tone="alert" live className={styles.notice}>{failed}</Banner>}
     {sent && <Banner tone="good" live title="Sent" className={styles.notice} />}
     <TextAreaField ref={area} name="text" label="Message" value={text} maxLength={4000} rows={4} onChange={event => edit(event.target.value)} onKeyDown={keyboard} disabled={!ready || busy} hint="Enter to send, Shift+Enter for a new line" />
     <Button type="submit" width="auto" loading={busy} disabled={!online ? "You’re offline." : !ready || !text.trim()}>Send message</Button>

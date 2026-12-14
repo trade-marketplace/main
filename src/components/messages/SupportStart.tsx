@@ -10,6 +10,7 @@ import { Banner } from "@/components/overlays/Banner";
 import { modeForRole, type Role } from "@/lib/mode";
 import type { MessageResult } from "@/lib/problem-threads";
 import type { AuthFailure } from "@/lib/auth/results";
+import { retryGuidance } from "@/lib/rate-limit";
 import { SUPPORT_ERRORS, supportRequestSchema, type SupportRequestInput } from "@/lib/support";
 import { supportReturn, supportThreadHref } from "@/lib/support-return";
 import { openSupportThreadAction } from "@/server/messages/support-actions";
@@ -32,7 +33,7 @@ export function SupportStart({ role, returnTo = "/help", preview, action = openS
       const result = await action({ subject, text, requestKey });
       if (session?.check(result, { resend: () => form.current?.requestSubmit() })) return;
       if (result.ok) { if (onStarted) onStarted(result.threadId); else router.push(supportThreadHref(result.threadId, returnTo)); }
-      else setError(result.error === "try-later" ? SUPPORT_ERRORS["try-later"] : "Couldn’t send. Try again.");
+      else setError(retryGuidance(result, result.error === "try-later" ? SUPPORT_ERRORS["try-later"] : "Couldn’t send. Try again."));
     } catch { setError("Couldn’t send. Try again."); }
     finally { pending.current = false; setBusy(false); }
   }

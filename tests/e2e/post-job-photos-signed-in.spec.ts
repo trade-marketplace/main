@@ -409,4 +409,40 @@ test.describe("signed-in draft photos through real actions, private Storage tran
       expect((await sharp(storage.objects.get(`photos/${path}`)).metadata()).format).toBe("webp");
     }
   });
+
+  test("a 429 keeps the draft photo and retries it through private Storage exactly once", async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await db.query("DELETE FROM job_drafts WHERE profile_id=$1", [SECURITY_USER.id]);
+    await login(page, SECURITY_USER.email);
+    const description = "Tidy the back garden and clear the path.";
+    await page.getByRole("textbox", { name: "Describe the job", exact: true }).fill(description);
+    await page.getByRole("radio", { name: "Other (anything)", exact: true }).check();
+    const next = page.getByRole("button", { name: "Next", exact: true });
+    await next.click();
+    await expect(page.getByRole("heading", { name: "Add some photos", exact: true })).toBeVisible();
+
+    // Only the first grant is refused. The retry uses the real route, private Storage double and database.
+    const writes = () => storage.events.filter(event => event.method === "PUT").length;
+    const before = writes();
+    await page.route("**/api/jobs/draft-photos", async route => {
+      expect(route.request().postDataJSON().operation).toBe("begin");
+      await route.fulfill({ status: 429, json: { status: "rate-limited", retryAfter: 245 } });
+    }, { times: 1 });
+    const buffer = await sharp({ create: { width: 80, height: 60, channels: 3, background: "green" } }).jpeg().toBuffer();
+    await page.locator('input[type="file"]').last().setInputFiles({ name: "garden.jpg", mimeType: "image/jpeg", buffer });
+    const notice = page.getByRole("alert").filter({ hasText: "Too many tries. Try again in 5 minutes." });
+    await expect(notice).toBeVisible();
+    await expect(next).toHaveAttribute("aria-disabled", "true");
+    expect(writes()).toBe(before);
+    await page.getByRole("button", { name: "Retry garden.jpg", exact: true }).press("Enter");
+    await expect(next).not.toHaveAttribute("aria-disabled", "true", { timeout: 15_000 });
+    await expect(notice).toHaveCount(0);
+    await next.click();
+    await expect(page.getByRole("heading", { name: "Where and when?", exact: true })).toBeVisible();
+    const draft = (await db.query("SELECT data FROM job_drafts WHERE profile_id=$1", [SECURITY_USER.id])).rows[0].data;
+    expect(draft.description).toBe(description);
+    expect(draft.photoPaths).toHaveLength(1);
+    expect(writes()).toBe(before + 1);
+  });
 });

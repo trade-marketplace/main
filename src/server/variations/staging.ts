@@ -5,6 +5,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { MESSAGES, UploadError } from "@/server/files/errors";
 import { MAX_UPLOAD_BYTES } from "@/server/files/images";
 import type { FileStore } from "@/server/files/storage";
+import { UploadRateLimitError } from "@/lib/rate-limit";
 import { consumeForUser, type RateLimitDecision } from "@/server/rate-limit";
 import { command, inProgress, isUuid, lockJob, refuse, requireActor, type VariationActor } from "./common";
 import { uploadVariationPhoto } from "./photos";
@@ -37,9 +38,13 @@ export async function beginVariationStage(db: PrismaClient, staging: VariationSt
     const pending = await tx.variationUploadStage.count({ where: { userId: actor.userId, finalizedAt: null, expiresAt: { gt: now } } });
     if (pending >= 10) return refuse("photos-pending");
     const rate = await limit(actor.userId);
-    if (!rate.allowed) return refuse("photos-pending");
+    if (!rate.allowed) throw new UploadRateLimitError(rate.retryAfter);
     const stage = await tx.variationUploadStage.create({ data: { path: `${actor.userId}/${randomUUID()}`, userId: actor.userId, jobId, requestKey: requestKey.toLowerCase(), expiresAt: new Date(now.getTime() + VARIATION_STAGE_MS) } });
     return { ok: true, stage } as const;
+  }).catch((error: unknown) => {
+    // Let the transaction roll back the job lock write before returning the upload-specific delay.
+    if (error instanceof UploadRateLimitError) return { ok: false, error: "try-later", retryAfter: error.retryAfter } as const;
+    throw error;
   });
   if (!record.ok) return record;
   // The durable record precedes signing: a lost token response stays tracked through its complete lifetime.

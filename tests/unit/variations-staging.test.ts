@@ -53,7 +53,9 @@ describe.skipIf(!testDatabaseUrl)("10 MB private variation staging transport", (
     for (const size of [0, -1, 0.5, MAX_UPLOAD_BYTES + 1, Infinity]) expect(await beginVariationStage(schema.db, f.staging, f.worker, f.job.id, f.requestKey, size, now, limit)).toMatchObject({ error: "invalid" });
     expect(await beginVariationStage(schema.db, f.staging, await person("TRADIE"), f.job.id, f.requestKey, 100, now, limit)).toMatchObject({ error: "not-found" });
     expect(await beginVariationStage(schema.db, f.staging, f.customer, f.job.id, f.requestKey, 100, now, limit)).toMatchObject({ error: "forbidden" });
-    expect(await beginVariationStage(schema.db, f.staging, f.worker, f.job.id, f.requestKey, 100, now, async () => ({ allowed: false, retryAfter: 60 }))).toMatchObject({ error: "photos-pending" });
+    expect(await beginVariationStage(schema.db, f.staging, f.worker, f.job.id, f.requestKey, 100, now, async () => ({ allowed: false, retryAfter: 60 }))).toEqual({ ok: false, error: "try-later", retryAfter: 60 });
+    expect(await schema.db.job.findUniqueOrThrow({ where: { id: f.job.id } })).toMatchObject({ updatedAt: f.job.updatedAt });
+    expect(await schema.db.variationUploadStage.count({ where: { jobId: f.job.id } })).toBe(0);
     expect(f.staging.sign).not.toHaveBeenCalled();
     await schema.db.job.update({ where: { id: f.job.id }, data: { status: "CANCELLED" } });
     expect(await beginVariationStage(schema.db, f.staging, f.worker, f.job.id, f.requestKey, 100, now, limit)).toMatchObject({ error: "not-in-progress" });

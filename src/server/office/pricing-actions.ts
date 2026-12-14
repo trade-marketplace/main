@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { withRole } from "@/server/auth/guard";
 import { getDb } from "@/server/db";
+import { tryAgainText } from "@/lib/rate-limit";
 import { consumeForUser } from "@/server/rate-limit";
 import { PRICING_MESSAGES, type PreviewResult, type PublishResult } from "@/lib/office-pricing";
 import { publishOfficePrice, readOfficePricePreview, requestPricingPhotos } from "./pricing-commands";
@@ -19,7 +20,7 @@ export const publishOfficePriceAction = withRole(["ADMIN"], async (viewer, input
 });
 export const requestPricingPhotosAction = withRole(["ADMIN"], async (viewer, input: unknown): Promise<PublishResult> => {
   const rate = await consumeForUser("message", viewer.userId);
-  if (!rate.allowed) return { ok: false, error: "limited", message: PRICING_MESSAGES.limited };
+  if (!rate.allowed) return { ok: false, error: "limited", message: `Too many tries. ${tryAgainText(rate.retryAfter)}` };
   try {
     const result = await requestPricingPhotos(getDb(), viewer, input);
     if (result.ok) { revalidatePath("/messages"); revalidatePath("/notifications"); }
