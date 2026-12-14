@@ -19,7 +19,8 @@ The visual PDF guides (Brand Guidelines, Front-End Build Guide, Web App Design S
 
 ## Run it locally
 
-1. Use Node 22: `nvm use` (reads `.nvmrc`). npm refuses to install on another version.
+1. Use Node 22.18.0 or later in the 22.x line. Run `nvm install` from this directory to get the latest Node 22
+   release using `.nvmrc`. Node 22.17.x fails to load Supabase during Playwright test collection (#391).
 2. Install: `npm install`.
 3. Optional, to connect Supabase: `cp .env.example .env.local` and fill in the values it describes.
    Without them the app runs with the database and Supabase off.
