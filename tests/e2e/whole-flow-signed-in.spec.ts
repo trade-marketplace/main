@@ -123,6 +123,10 @@ test.describe("one real job, from posting to queued payroll", () => {
         await tradie.getByRole("link", { name: "Book a time", exact: true }).click(); await tradie.getByRole("radio", { name: "Morning", exact: true }).first().check();
         await tradie.getByRole("button", { name: /^Book .* · Morning$/ }).press("Enter");
         await expect(tradie).toHaveURL(url => url.pathname === `/jobs/${id}`); await privacy(tradie, "tradie");
+        const number = (await db.query("SELECT job_number FROM jobs WHERE id=$1", [id])).rows[0].job_number;
+        const materials = tradie.getByRole("region", { name: "Materials", exact: true });
+        await expect(materials.getByRole("button", { name: `Copy TM-${number}`, exact: true })).toBeVisible();
+        await expect(materials).toContainText(money(pricedBudget));
         await customer.reload(); const booked = (await db.query("SELECT booked_date::text AS date,booked_time FROM jobs WHERE id=$1", [id])).rows[0]; expect(booked.booked_time).toBe("MORNING");
         await expect(customer.getByText(/Morning/).first()).toBeVisible(); await privacy(customer, "customer");
       });
@@ -138,14 +142,10 @@ test.describe("one real job, from posting to queued payroll", () => {
         await (await chooser).setFiles({ name: "whole-flow-coc.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF") });
         await expect(tradie.getByRole("link", { name: /^whole-flow-coc\.pdf/ })).toBeVisible();
         await tradie.getByLabel("CoC number", { exact: true }).fill("COC-whole-flow-191"); await tradie.getByLabel("Notes", { exact: true }).fill("Finished and checked the lounge circuit.");
-        const materials = await db.query("SELECT budget_cents FROM job_materials WHERE job_id=$1", [id]);
-        await test.step("Materials spend: use the budgeted electrical spend field", async step => {
-          if (pricedBudget > 0 && materials.rows.length === 0) {
-            // test.fixme() would skip this entire one-test journey. Mark only the observed affected step.
-            test.info().annotations.push({ type: "fixme", description: "#163: positive priced materials budget has no job_materials producer; spend field absent. https://github.com/trade-marketplace/main/issues/163" });
-            await expect(tradie.getByLabel("Telfer spend", { exact: true })).toHaveCount(0);
-            step.skip(true, "#163: do not synthesize a materials row to hide the missing producer");
-          }
+        await test.step("Materials spend: use the budgeted electrical spend field", async () => {
+          const materials = await db.query("SELECT budget_cents,spent_cents FROM job_materials WHERE job_id=$1", [id]);
+          expect(pricedBudget).toBe(8500);
+          expect(materials.rows).toEqual([{ budget_cents: pricedBudget, spent_cents: null }]);
           await tradie.getByLabel("Telfer spend", { exact: true }).fill("72.50");
         });
         await tradie.getByRole("checkbox", { name: "The work matches the job and any approved extras.", exact: true }).check();
@@ -163,6 +163,8 @@ test.describe("one real job, from posting to queued payroll", () => {
       });
       await test.step("9. Completed job, one queued payout/review, ordered history and once-only notifications/audits", async () => {
         expect((await db.query("SELECT status,worker_id FROM jobs WHERE id=$1", [id])).rows).toEqual([{ status: "COMPLETED", worker_id: PEOPLE.tradie.id }]);
+        expect((await db.query("SELECT budget_cents,spent_cents,spent_at IS NOT NULL AS reported FROM job_materials WHERE job_id=$1", [id])).rows)
+          .toEqual([{ budget_cents: pricedBudget, spent_cents: 7250, reported: true }]);
         const payout = (await db.query("SELECT id,status,worker_id FROM payouts WHERE job_id=$1", [id])).rows; expect(payout).toHaveLength(1); expect(payout[0]).toMatchObject({ status: "QUEUED", worker_id: PEOPLE.tradie.id });
         const reviews = (await db.query("SELECT id,rating,tags,reviewer_id,worker_id FROM reviews WHERE job_id=$1", [id])).rows; expect(reviews).toHaveLength(1); expect(reviews[0]).toMatchObject({ rating: 5, tags: ["Tidy"], reviewer_id: PEOPLE.customer.id, worker_id: PEOPLE.tradie.id });
         expect((await db.query("SELECT to_status,changed_by_id FROM job_status_history WHERE job_id=$1 ORDER BY created_at,id", [id])).rows).toEqual([

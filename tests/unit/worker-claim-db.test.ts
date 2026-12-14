@@ -13,7 +13,7 @@ describe.skipIf(!testDatabaseUrl)("worker claim transaction", () => {
     await schema.db.$executeRaw`INSERT INTO auth.users(id,email) VALUES(${id}::uuid,${email})`;
     return schema.db.profile.create({ data: { id, email, role, firstName: role === "CUSTOMER" ? "Sarah" : "Jack", emailVerifiedAt: new Date() } });
   }
-  async function fixture(category: Trade = "OTHER") {
+  async function fixture(category: Trade = "OTHER", materialsCents = 8500) {
     const customer = await person("CUSTOMER"), worker = await person("TRADIE"), office = await person("ADMIN");
     await schema.db.workerProfile.create({ data: { userId: worker.id, identityCheckedAt: new Date(), identityCheckedById: office.id, baseSuburb: "Invercargill", areaLat: -46.4132, areaLng: 168.3538, areaRadiusKm: 50, available: true } });
     if (category !== "OTHER") {
@@ -21,12 +21,28 @@ describe.skipIf(!testDatabaseUrl)("worker claim transaction", () => {
       await schema.db.licence.create({ data: { userId: worker.id, trade: category, number: "EW123456", status: "VERIFIED", checkedAt: new Date(), checkedById: office.id, expiresOn: new Date("2099-01-01") } });
     }
     const job = await schema.db.job.create({ data: { customerId: customer.id, category, status: "REVIEW", title: "Move a couch", description: "Move the couch upstairs.", addressLine1: "144 Private Street", suburb: "Windsor", city: "Invercargill", lat: -46.4132, lng: 168.3538, approxLat: -46.4117, approxLng: 168.3538, anyTime: true } });
-    await priceJob(schema.db, { jobId: job.id, minutes: 120, materialsCents: 8500, pricedById: office.id });
+    await priceJob(schema.db, { jobId: job.id, minutes: 120, materialsCents, pricedById: office.id });
     await schema.db.job.update({ where: { id: job.id }, data: { status: "BOOKABLE" } });
     // Enough quote points to claim (starts with 3, claiming costs 5: #491).
     await schema.db.pointEntry.create({ data: { workerId: worker.id, delta: 2, reason: "OFFICE" } });
     return { job, customer, viewer: { userId: worker.id, role: "TRADIE" as const } };
   }
+  it.each([0, 8501])("creates one budget at the frozen electrical cost of %i cents and preserves the supplier number on retry", async cost => {
+    const { job, viewer } = await fixture("ELECTRICAL", cost);
+    const result = await claimWorkerJob(schema.db, viewer, job.id);
+    expect(result).toMatchObject({ status: "claimed", job: { jobNumber: job.jobNumber, budgetCents: cost } });
+    const where = { jobId: job.id };
+    const budget = await schema.db.jobMaterials.findUniqueOrThrow({ where });
+    expect(budget).toMatchObject({ budgetCents: cost, spentCents: null, spentAt: null, receiptPath: null });
+    expect(await claimWorkerJob(schema.db, viewer, job.id)).toEqual(result);
+    expect(await schema.db.jobMaterials.findMany({ where })).toEqual([budget]);
+  });
+  it("keeps an existing zero budget instead of replacing it with the pricing fallback", async () => {
+    const { job, viewer } = await fixture();
+    const prior = await schema.db.jobMaterials.create({ data: { jobId: job.id, budgetCents: 0 } });
+    expect(await claimWorkerJob(schema.db, viewer, job.id)).toMatchObject({ status: "claimed", job: { budgetCents: 0 } });
+    expect(await schema.db.jobMaterials.findUniqueOrThrow({ where: { jobId: job.id } })).toEqual(prior);
+  });
   it("spends the claim cost once in the claim transaction and refuses a claim without enough points (#491)", async () => {
     const { job, viewer } = await fixture();
     expect((await loadWorkerClaim(schema.db, viewer, job.id))?.points).toEqual({ balance: 5, cost: 5 });
@@ -39,6 +55,7 @@ describe.skipIf(!testDatabaseUrl)("worker claim transaction", () => {
     expect(await claimWorkerJob(schema.db, other.viewer, other.job.id)).toEqual({ status: "points", balance: 2, cost: 5 });
     expect(await schema.db.job.findUnique({ where: { id: other.job.id } })).toMatchObject({ status: "BOOKABLE", workerId: null });
     expect(await schema.db.auditLog.count({ where: { recordId: other.job.id, action: "job.claimed" } })).toBe(0);
+    expect(await schema.db.jobMaterials.findUnique({ where: { jobId: other.job.id } })).toBeNull();
     await schema.db.settings.upsert({ where: { id: 1 }, create: { id: 1, claimPoints: 2 }, update: { claimPoints: 2 } });
     try { expect((await claimWorkerJob(schema.db, other.viewer, other.job.id)).status).toBe("claimed"); }
     finally { await schema.db.settings.update({ where: { id: 1 }, data: { claimPoints: 5 } }); }

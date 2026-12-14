@@ -154,13 +154,29 @@ describe.skipIf(!testDatabaseUrl)("finish evidence transactions", () => {
     expect(await sendForSignOff(broken, f.viewer, f.job.id, ready(), f.deps)).toEqual({ status: "unavailable" });
     expect((await schema.db.job.findUniqueOrThrow({ where: { id: f.job.id } })).status).toBe("ASSIGNED"); expect((await schema.db.completionEvidence.findUniqueOrThrow({ where: { jobId: f.job.id } })).submittedAt).toBeNull(); expect((await schema.db.jobMaterials.findUniqueOrThrow({ where: { jobId: f.job.id } })).spentCents).toBeNull(); expect(await schema.db.auditLog.count({ where: { recordId: f.job.id, action: { in: ["job.materials_reported", "job.submitted"] } } })).toBe(0);
   });
-  it("confirms the real claim lifecycle leaves missing materials rows for the explicit zero fallback", async () => {
+  it("carries frozen materials from claim through non-electrical receipt, over-budget reason and office notice", async () => {
     const f = await fixture("OTHER", null);
     await schema.db.workerProfile.create({ data: { userId: f.viewer.userId, identityCheckedAt: new Date(), identityCheckedById: f.office.id, baseSuburb: "Invercargill", areaLat: -46.4132, areaLng: 168.3538, areaRadiusKm: 50, available: true } });
     await schema.db.pointEntry.create({ data: { workerId: f.viewer.userId, delta: 5, reason: "OFFICE" } });
     await schema.db.job.update({ where: { id: f.job.id }, data: { status: "BOOKABLE", workerId: null } });
     const claim = await claimWorkerJob(schema.db, f.viewer, f.job.id); expect(claim).toEqual(expect.objectContaining({ status: "claimed" }));
-    expect(await schema.db.jobMaterials.findUnique({ where: { jobId: f.job.id } })).toBeNull();
-    expect((await schema.db.jobPricing.findUniqueOrThrow({ where: { jobId: f.job.id } })).materialsCents).toBe(8500);
+    const jobId = f.job.id;
+    expect(claim).toMatchObject({ job: { jobNumber: f.job.jobNumber, budgetCents: 8500 } });
+    expect(await loadFinish(schema.db, f.viewer, jobId, f.deps)).toMatchObject({ budgetCents: 8500 });
+    await addPhoto(f);
+    const over = ready({ spent: "85.01" });
+    expect(await sendForSignOff(schema.db, f.viewer, jobId, over, f.deps)).toMatchObject({
+      status: "invalid", fields: { receipt: expect.any(String), reason: expect.any(String) },
+    });
+    expect((await addEvidenceDocument(schema.db, f.viewer, jobId, "receipt", pdf, f.deps)).status).toBe("uploaded");
+    const reason = "Replacement part cost more.";
+    expect(await sendForSignOff(schema.db, f.viewer, jobId, { ...over, reason }, f.deps)).toEqual({ status: "sent" });
+    expect(await schema.db.jobMaterials.findUniqueOrThrow({ where: { jobId } })).toMatchObject({
+      budgetCents: 8500, spentCents: 8501, spentAt: expect.any(Date), receiptPath: expect.any(String),
+    });
+    expect(await schema.db.auditLog.findFirstOrThrow({ where: { recordId: jobId, action: "job.materials_reported" } })).toMatchObject({ reason });
+    expect(await schema.db.notification.count({ where: {
+      userId: f.office.id, type: "job.materials_over_budget", payload: { path: ["jobId"], equals: jobId },
+    } })).toBe(1);
   });
 });
