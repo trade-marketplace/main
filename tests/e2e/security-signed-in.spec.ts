@@ -4,6 +4,7 @@ import { join } from "node:path";
 import pg from "pg";
 
 import { expectNoA11yViolations } from "./support/a11y";
+import { VIEWPORTS } from "./support/viewports";
 import { SECURITY_PASSWORD, SECURITY_TRADIE, SECURITY_USER, startSecurityAuthStub } from "./support/security-auth-stub";
 
 // Opt-in real pages/actions/SDK + throwaway Postgres + local Auth HTTP double. See docs/testing/security.md.
@@ -46,6 +47,42 @@ test.describe("signed-in account security", () => {
     });
     return client.auth.refreshSession();
   }
+  test("unconfirmed email banner opens Security and keeps verification available", async ({ page }) => {
+    test.setTimeout(90_000);
+    await db.query("UPDATE profiles SET email_verified_at=NULL WHERE id=$1", [SECURITY_USER.id]);
+    const banner = page.getByRole("complementary", { name: "Your email" });
+    try {
+      await login(page);
+      for (const viewport of VIEWPORTS) {
+        await page.setViewportSize(viewport);
+        await expect(banner).toBeVisible();
+        await expect(banner.getByRole("link", { name: "Change email" })).toBeVisible();
+        await expect(banner.getByRole("link", { name: "Send the link again" })).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+        await expectNoA11yViolations(page);
+        if (process.env.SECURITY_SCREENSHOTS_DIR && [390, 1440].includes(viewport.width)) {
+          await page.screenshot({ path: join(process.env.SECURITY_SCREENSHOTS_DIR, `unconfirmed-${viewport.width}.png`), animations: "disabled" });
+        }
+      }
+      await page.goto(`${appUrl}/profile/notifications`);
+      await banner.getByRole("link", { name: "Change email" }).press("Enter");
+      await expect(page).toHaveURL(`${appUrl}/profile/security`);
+      await expect(page.getByRole("form", { name: "Change email" })).toBeVisible();
+      await page.goBack();
+      await expect(page).toHaveURL(`${appUrl}/profile/notifications`);
+      await banner.getByRole("link", { name: "Send the link again" }).tap();
+      await expect(page).toHaveURL(`${appUrl}/verify`);
+      await expect(page.getByRole("button", { name: "Send a link", exact: true })).toBeVisible();
+      await page.goBack();
+      await expect(banner).toBeVisible();
+      expect((await db.query("SELECT email_verified_at FROM profiles WHERE id=$1", [SECURITY_USER.id])).rows[0].email_verified_at).toBeNull();
+    } finally {
+      await db.query("UPDATE profiles SET email_verified_at=now() WHERE id=$1", [SECURITY_USER.id]);
+    }
+    await page.reload();
+    await expect(banner).toHaveCount(0);
+  });
+
   test("real login → Account menu → security → browser Back; menu dismisses", async ({ page }) => {
     await login(page);
     await page.getByRole("button", { name: "Account: Security Demo" }).click();

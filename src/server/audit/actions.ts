@@ -119,6 +119,7 @@ export const AUDIT_ACTIONS = {
   "worker.paused": { record: "worker_profiles", reason: "required" },
   "worker.unpaused": { record: "worker_profiles" },
   "payroll_details.updated": { record: "payroll_details" },
+  "profile.email_unconfirmed": { record: "profiles", reason: "required" },
   "profile.role_changed": { record: "profiles", reason: "required" },
 
   // Sign-off, reviews and support.

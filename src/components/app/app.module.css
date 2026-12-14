@@ -48,6 +48,7 @@
   font-size: var(--trade-fs-small);
 }
 .shell .testBanner > p { flex: 0 1 auto; }
+.emailActions { display: inline-flex; flex-wrap: wrap; gap: var(--trade-space-1) var(--trade-space-4); }
 
 /* ---- Top nav (.w-appnav), from 1024px ---- */
 .header { display: none; }

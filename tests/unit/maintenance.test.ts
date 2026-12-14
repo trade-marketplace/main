@@ -67,7 +67,7 @@ describe("maintenance traffic", () => {
 
   it("leaves integrations, robots and static assets on their usual paths", async () => {
     duringWindow();
-    for (const path of ["/api/stripe/webhook", "/api/scheduler/run", "/robots.txt", "/_next/static/app.js", "/images/van.png", "/firebase-messaging-sw.js", "/firebase-messaging-worker.js"]) {
+    for (const path of ["/api/stripe/webhook", "/api/resend/webhook", "/api/scheduler/run", "/robots.txt", "/_next/static/app.js", "/images/van.png", "/firebase-messaging-sw.js", "/firebase-messaging-worker.js"]) {
       const response = await proxy(new NextRequest(new URL(path, "https://example.test")));
       expect(response.status).toBe(200);
       expect(response.headers.get("Retry-After")).toBeNull();

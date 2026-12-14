@@ -65,9 +65,10 @@ export function AppShellView({ viewer, testMode, children, preview }: AppShellVi
             title="Confirm your email."
             className={styles.testBanner}
             action={
-              <TextLink href="/verify" inline>
-                Send the link again
-              </TextLink>
+              <span className={styles.emailActions}>
+                <TextLink href="/verify" inline>Send the link again</TextLink>
+                <TextLink href="/profile/security" inline>Change email</TextLink>
+              </span>
             }
           >
             Open the link we emailed you to post or claim jobs.

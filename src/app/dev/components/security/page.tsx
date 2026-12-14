@@ -14,7 +14,7 @@ export default async function SecurityPreview({ searchParams }: { searchParams: 
   const params = await searchParams;
   const role = params.mode === "trade" ? "TRADIE" : "CUSTOMER";
   const state = typeof params.state === "string" ? params.state : "";
-  return <AppShellView viewer={{ role, firstName: "Sarah", lastName: "Thompson", email: "sarah@example.test", counts: { messages: 0, notifications: 0 } }} testMode
+  return <AppShellView viewer={{ role, firstName: "Sarah", lastName: "Thompson", email: "sarah@example.test", emailVerified: state !== "email-unconfirmed", counts: { messages: 0, notifications: 0 } }} testMode
     preview={{ at: "/profile/security", base: "/dev/components/security", menuOpen: params.menu === "open" }}>
     <AccountSettings role={role}>{state === "loading" ? <SecurityLoading /> : <SecurityDemo state={state} />}</AccountSettings>
   </AppShellView>;

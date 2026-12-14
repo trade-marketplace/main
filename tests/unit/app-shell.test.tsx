@@ -316,6 +316,12 @@ describe("AppShellView", () => {
   it("asks someone who hasn't confirmed their email to do it, and nobody else (#102)", () => {
     expect(texts(shell({ ...SARAH, emailVerified: false }))).toContain("Confirm your email. Open the link we emailed you");
     expect(shell({ ...SARAH, emailVerified: false })).toContain('href="/verify"');
+    for (const viewer of [SARAH, JACK]) {
+      const unconfirmed = shell({ ...viewer, emailVerified: false });
+      expect(unconfirmed).toMatch(/href="\/profile\/security"[^>]*>Change email<\/a>/);
+      expect(unconfirmed).toMatch(/href="\/verify"[^>]*>Send the link again<\/a>/);
+      expect(shell({ ...viewer, emailVerified: true })).not.toContain('aria-label="Your email"');
+    }
     expect(texts(shell(SARAH))).not.toContain("Confirm your email");
     expect(texts(shell({ ...SARAH, emailVerified: true }))).not.toContain("Confirm your email");
   });
