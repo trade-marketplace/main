@@ -21,11 +21,17 @@ const jobPayload = z.object({ jobId: z.uuid() });
 const beforeCheck = z.object({ status: z.literal("PENDING"), checkedAt: z.iso.datetime().nullable(), checkedById: z.uuid().nullable() });
 const afterCheck = z.object({ status: z.literal("VERIFIED"), checkedAt: z.iso.datetime(), checkedById: z.uuid() });
 
-/** The current producer omits its event id/payload. Never infer the licence from clock proximity or trade order. */
-async function licenceFacts(tx: Tx, id: string, userId: string, to: string): Promise<NotificationEmail | null> {
-  const licences = await tx.licence.findMany({ where: { userId, status: "VERIFIED" }, orderBy: { id: "asc" } });
+const approvalSource = z.strictObject({ licenceId: z.uuid(), approvalId: z.uuid() });
+const reviewed = z.object({ reviewVersion: z.string().regex(/^[a-f0-9]{64}$/), updatedAt: z.iso.datetime() });
+const legacy = z.strictObject({});
+
+/** Only an empty historical payload may use the original first-submission proof. */
+async function licenceFacts(tx: Tx, row: { id: string; userId: string; payload: Prisma.JsonValue }, to: string): Promise<NotificationEmail | null> {
+  const { id, userId } = row;
+  const source = legacy.safeParse(row.payload).success ? null : approvalSource.parse(row.payload);
+  const licences = await tx.licence.findMany({ where: { userId, status: "VERIFIED", id: source?.licenceId }, orderBy: { id: "asc" } });
   if (!licences.length) return null;
-  const audits = await tx.auditLog.findMany({ where: { action: "licence.verified", recordType: "licences", actorRole: "ADMIN", recordId: { in: licences.map(licence => licence.id) } },
+  const audits = await tx.auditLog.findMany({ where: { id: source?.approvalId, action: "licence.verified", recordType: "licences", actorRole: "ADMIN", recordId: { in: licences.map(licence => licence.id) } },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 100, select: { recordId: true, actorId: true, before: true, after: true } });
   const proven = new Map<string, Licence>();
   for (const licence of licences) for (const audit of audits) {
@@ -33,10 +39,12 @@ async function licenceFacts(tx: Tx, id: string, userId: string, to: string): Pro
     const before = beforeCheck.safeParse(audit.before), after = afterCheck.safeParse(audit.after);
     if (!before.success || !after.success || audit.actorId !== after.data.checkedById
       || licence.checkedById !== after.data.checkedById || licence.checkedAt?.toISOString() !== after.data.checkedAt) continue;
-    // First submissions can retain their creation clock. A resubmission/clock history that cannot reproduce
-    // the real event's deterministic notification id is deliberately unsupported, rather than guessed.
-    const version = licenceReviewVersion({ ...licence, status: "PENDING", updatedAt: licence.createdAt,
+    // Recompute against the current licence details. Neither an audit id alone nor a nearby
+    // timestamp proves that this was the version approved for this recipient.
+    const review = source ? reviewed.parse(audit.before) : null;
+    const version = licenceReviewVersion({ ...licence, status: "PENDING", updatedAt: review ? new Date(review.updatedAt) : licence.createdAt,
       checkedAt: before.data.checkedAt ? new Date(before.data.checkedAt) : null, checkedById: before.data.checkedById });
+    if (review && review.reviewVersion !== version) continue;
     if (notificationId(`licence.verified:${licence.id}:${version}`, userId) === id) proven.set(licence.id, licence);
   }
   if (proven.size !== 1) return null;
@@ -46,7 +54,7 @@ async function licenceFacts(tx: Tx, id: string, userId: string, to: string): Pro
 }
 
 async function freshMessage(tx: Tx, event: NotificationEmailEvent, row: { id: string; userId: string; payload: Prisma.JsonValue }, to: string): Promise<NotificationEmail | null> {
-  if (event === "licence.verified") return licenceFacts(tx, row.id, row.userId, to);
+  if (event === "licence.verified") return licenceFacts(tx, row, to);
   const payload = jobPayload.safeParse(row.payload);
   if (!payload.success) return null;
   // Coalesce existing notices for the same recipient/event/job, including ones already claimed.

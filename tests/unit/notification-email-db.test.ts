@@ -232,22 +232,67 @@ describe.skipIf(!testDatabaseUrl)("notification email delivery in PostgreSQL", (
     expect(customer.userId).not.toBe(outsider.userId);
   });
 
-  it("recovers the first-approval event identity from the real producer without inventing a payload", async () => {
-    const { worker, licence, notice, version } = await approvedLicence();
-    const candidate = licenceReviewVersion({ ...licence, status: "PENDING", updatedAt: licence.createdAt, checkedAt: null, checkedById: null });
-    expect(notice.payload).toEqual({});
-    expect(candidate).toBe(version);
-    expect(notificationId(`licence.verified:${licence.id}:${candidate}`, worker.userId)).toBe(notice.id);
+  it.each([false, true])("proves an approval from the immutable review and sends once (resubmitted: %s)", async resubmitted => {
+    const { worker, licence, notice, version } = await approvedLicence(resubmitted);
+    const audit = await schema.db.auditLog.findFirstOrThrow({ where: { action: "licence.verified", recordId: licence.id } });
+    const eventId = `licence.verified:${licence.id}:${version}`;
+    expect(audit.before).toMatchObject({ reviewVersion: version, updatedAt: expect.any(String) });
+    expect(notice.payload).toEqual({ licenceId: licence.id, approvalId: audit.id });
+    expect(notice.id).toBe(notificationId(eventId, worker.userId));
+    const replay = await createNotify(schema.db)("licence.verified", [worker.userId], { eventId });
+    expect(replay.notifications).toEqual([notice]);
+    const send = mailer();
+    expect(await run(send)).toMatchObject({ due: 1, done: 1, skipped: 0 });
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      to: `${worker.userId}@example.test`, subject: "Your licence is checked · Electrical · you can claim jobs now",
+    }), `${notice.id}:EMAIL`);
+    expect(await run(send)).toMatchObject({ due: 0, done: 0 });
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
-  it("cannot falsely prove a resubmitted licence with the first-submission clock", async () => {
-    const { worker, licence, notice, version } = await approvedLicence(true);
+  it.each([false, true])("keeps the first-submission proof for legacy empty payloads (resubmitted: %s)", async resubmitted => {
+    const { worker, licence, notice, version } = await approvedLicence(resubmitted);
     const candidate = licenceReviewVersion({ ...licence, status: "PENDING", updatedAt: licence.createdAt, checkedAt: null, checkedById: null });
-    expect(candidate).not.toBe(version);
-    expect(notificationId(`licence.verified:${licence.id}:${candidate}`, worker.userId)).not.toBe(notice.id);
+    expect(candidate === version).toBe(!resubmitted);
+    expect(notificationId(`licence.verified:${licence.id}:${candidate}`, worker.userId) === notice.id).toBe(!resubmitted);
+    await schema.db.notification.update({ where: { id: notice.id }, data: { payload: {} } });
     const send = mailer();
-    expect(await run(send)).toMatchObject({ due: 1, done: 0, skipped: 1 });
-    expect(send).not.toHaveBeenCalled();
+    expect(await run(send)).toMatchObject({ due: 1, done: resubmitted ? 0 : 1, skipped: resubmitted ? 1 : 0 });
+    expect(send).toHaveBeenCalledTimes(resubmitted ? 0 : 1);
     expect((await schema.db.notification.findUniqueOrThrow({ where: { id: notice.id } })).channelsSent).toContain("EMAIL");
+  });
+
+  it("does not fall back to legacy proof for malformed or unrelated approval references", async () => {
+    const a = await approvedLicence(), b = await approvedLicence();
+    const other = await schema.db.auditLog.findFirstOrThrow({ where: { recordId: b.licence.id, action: "licence.verified" } });
+    await schema.db.notification.update({ where: { id: a.notice.id }, data: { payload: { licenceId: a.licence.id, approvalId: other.id } } });
+    await schema.db.notification.update({ where: { id: b.notice.id }, data: { payload: { licenceId: b.licence.id } } });
+    const send = mailer();
+    expect(await run(send)).toMatchObject({ due: 2, done: 0, skipped: 2, failed: 0 });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("requires the correct owner, notification identity and unchanged reviewed details", async () => {
+    const { licence, notice, worker, version } = await approvedLicence(true);
+    const outsider = await person("TRADIE");
+    const payload = notice.payload as { licenceId: string; approvalId: string };
+    await createNotify(schema.db)("licence.verified", [outsider.userId], { eventId: `licence.verified:${licence.id}:${version}`, payload });
+    await createNotify(schema.db)("licence.verified", [worker.userId], { eventId: "different-approval", payload });
+    const send = mailer();
+    expect(await run(send)).toMatchObject({ due: 3, done: 1, skipped: 2 });
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.any(Object), `${notice.id}:EMAIL`);
+    const changed = await approvedLicence(true);
+    await schema.db.licence.update({ where: { id: changed.licence.id }, data: { number: "E 551234" } });
+    expect(await run(send)).toMatchObject({ due: 1, done: 0, skipped: 1 });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("respects email opt-out and role changes after resubmission", async () => {
+    const opted = await approvedLicence(true), changed = await approvedLicence(true);
+    await schema.db.notificationPreference.create({ data: { userId: opted.worker.userId, event: "licence.verified", channel: "EMAIL", enabled: false } });
+    await schema.db.profile.update({ where: { id: changed.worker.userId }, data: { role: "CUSTOMER" } });
+    const send = mailer();
+    expect(await run(send)).toMatchObject({ due: 0, done: 0 });
+    expect(send).not.toHaveBeenCalled();
   });
 });
