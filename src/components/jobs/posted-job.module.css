@@ -16,3 +16,6 @@
 .windows { margin: 0; padding-left: var(--trade-space-5); display: grid; gap: var(--trade-space-2); }
 .price { display: flex; align-items: center; justify-content: space-between; gap: var(--trade-space-3); padding: var(--trade-space-4); background: var(--trade-tint); border-radius: var(--trade-radius-field); }
 @media (max-width: 599px) { .page { padding-block: var(--trade-space-5) var(--trade-space-8); } .card { padding: var(--trade-space-5); } .tracker { padding-inline: 0; } }
+@media (max-width: 359px) {
+  .title { font-size: var(--trade-fs-title); line-height: var(--trade-lh-title); }
+}

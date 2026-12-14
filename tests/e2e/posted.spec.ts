@@ -24,6 +24,13 @@ for (const viewport of VIEWPORTS) test(`posted, permission, current-status, owne
       if (state === "email") await expect(page.getByTitle("Posted confirmation email")).toBeVisible();
       else if (state === "detail" || state === "legacy") await expect(page.getByRole("heading", { name: "Flickering lounge lights", exact: true })).toBeVisible();
       else await expect(page.getByRole("heading", { name: "Posted.", exact: true }).first()).toBeVisible();
+      if (state === "ready") {
+        const title = page.getByRole("heading", { name: "Posted.", exact: true });
+        expect(await title.evaluate(node => {
+          const card = node.parentElement!.getBoundingClientRect(), heading = node.getBoundingClientRect();
+          return heading.left >= card.left && heading.right <= card.right && node.scrollWidth <= node.clientWidth;
+        }), "The confirmation heading fits its card").toBe(true);
+      }
       if (state === "loading") await expect(page.getByRole("status", { name: "Loading notifications", exact: true })).toBeVisible();
       if (state === "ready") await expect(page.getByRole("button", { name: "Yes please", exact: true })).toBeEnabled();
       if (state === "requesting") await expect(page.getByRole("button", { name: /^Yes please/ })).toHaveAttribute("aria-busy", "true");
