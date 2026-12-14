@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { Role, Trade } from "@/generated/prisma/client";
+import { SERVICE_CITIES } from "@/server/service-cities";
 import { loadService, saveServiceWaitlist } from "@/server/services";
 
 import { testDatabaseUrl, useTestSchema } from "../support/test-db";
@@ -57,6 +58,17 @@ describe.skipIf(!testDatabaseUrl)("public service reviews in PostgreSQL", () => 
     const publicData = JSON.stringify(data.reviews);
     for (const privateValue of ["PrivateSurname", "@example.test", customerId, workerId, "reviewerId", "workerId", "email"])
       expect(publicData).not.toContain(privateValue);
+  });
+
+  it("counts finished jobs in the requested city while keeping reviews moderated and local", async () => {
+    const invercargill = SERVICE_CITIES.find(city => city.slug === "invercargill")!;
+    const gore = SERVICE_CITIES.find(city => city.slug === "gore")!;
+    const local = await loadService("electrical", schema.db, invercargill);
+    expect(local.city?.completedJobs).toBe(3);
+    expect(local.reviews).toEqual([{ ...visible, name: "Aroha" }]);
+    const elsewhere = await loadService("electrical", schema.db, gore);
+    expect(elsewhere.city?.completedJobs).toBe(0);
+    expect(elsewhere.reviews).toEqual([]);
   });
 
   it("keeps the newest three reviews in a deterministic order", async () => {

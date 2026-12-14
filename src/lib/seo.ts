@@ -26,16 +26,18 @@ export function businessStructuredData() {
 }
 
 export function serviceStructuredData(service: ServiceData) {
+  const path = service.city ? `/${service.category}/${service.city.slug}` : `/services/${service.category}`;
+  const place = service.city?.name ?? service.coverage.name;
   return {
     "@context": "https://schema.org",
     "@type": "Service",
-    "@id": absoluteUrl(`/services/${service.category}#service`),
-    name: `${service.headline} in ${service.coverage.name}`,
+    "@id": absoluteUrl(`${path}#service`),
+    name: `${service.headline} in ${place}`,
     serviceType: service.headline,
     description: service.intro,
-    url: absoluteUrl(`/services/${service.category}`),
+    url: absoluteUrl(path),
     provider: { "@type": "Organization", "@id": absoluteUrl("/#organization"), name: SITE_NAME, url: SITE_URL.href },
-    areaServed: { "@type": "City", name: service.coverage.name },
+    areaServed: { "@type": "City", name: place },
   };
 }
 

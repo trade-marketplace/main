@@ -41,8 +41,9 @@ type Props = { data: ServiceData; submit: (form: FormData) => Promise<WaitlistRe
 export function ServicePage({ data, submit, preview }: Props) {
   const router = useRouter();
   const info = CATEGORY_INFO[data.category];
+  const cityName = data.city?.name ?? data.coverage.name;
   const [description, setDescription] = useState("");
-  const [location, setLocation] = useState<LandingLocation>({ label: data.coverage.name, point: null });
+  const [location, setLocation] = useState<LandingLocation>({ label: cityName, point: data.city?.centre ?? null });
   const [locationOpen, setLocationOpen] = useState(false);
   const [query, setQuery] = useState(location.label);
   const [lookup, setLookup] = useState<{ status: "idle" | "loading" | "ready" | "error"; result?: AddressSearchResult }>({ status: "idle" });
@@ -79,15 +80,19 @@ export function ServicePage({ data, submit, preview }: Props) {
       <BoltMark variant="hero" className={styles.heroBolt} />
       <div className={`${landing.wrap} ${styles.heroGrid}`}>
         <div className={styles.heroText}>
-          <nav className={styles.crumbs} aria-label="Breadcrumb"><Link href="/#category-heading">Services</Link><Icon name="chevron_right" decorative /><span aria-current="page">{info.name}</span></nav>
-          <h1 className={hero.title}>{data.headline} in<br />{data.coverage.name}</h1>
+          <nav className={styles.crumbs} aria-label="Breadcrumb">
+            <Link href="/#category-heading">Services</Link><Icon name="chevron_right" decorative />
+            {data.city && <><Link href={`/services/${data.category}`}>{info.name}</Link><Icon name="chevron_right" decorative /></>}
+            <span aria-current="page">{data.city?.name ?? info.name}</span>
+          </nav>
+          <h1 className={hero.title}>{data.headline} in<br />{cityName}</h1>
           {!data.live && <Pill kind="waiting">Coming soon</Pill>}
           {data.live && <p className={hero.lead}>{data.intro}</p>}
           {data.live ? <form className={`${landing.search} ${styles.search}`} aria-label="What needs doing?" onSubmit={search}>
             <TextField ref={input} className={landing.jobField} label="What needs doing?" labelHidden name="description" placeholder="What needs doing?" icon="search" maxLength={LANDING_QUERY_MAX} value={description} onChange={(e) => setDescription(e.target.value)} autoComplete="off" />
             <button className={`${landing.location} ${styles.location}`} type="button" aria-label={`Location: ${location.label}. Change location`} onClick={() => { setQuery(location.label); setLookup({ status: "idle" }); setLocationOpen(true); }}><Icon name="near_me" decorative /><span>{location.label}</span></button>
             <Button type="submit" variant="hero" className={landing.searchButton}>{outside ? "Get notified" : "Get a price"}</Button>
-          </form> : <ServiceWaitlist category={data.category} location={data.coverage.name} submit={submit} initialState={waitlistState} />}
+          </form> : <ServiceWaitlist category={data.category} location={cityName} submit={submit} initialState={waitlistState} />}
         </div>
         <div className={styles.art} aria-hidden="true">{"image" in info.art ? <Image src={data.heroImage ?? info.art.image} width={340} height={340} alt="" priority sizes="(min-width: 1024px) 340px, 200px" /> : <Icon name={info.art.icon} decorative fill />}</div>
       </div>
@@ -98,11 +103,23 @@ export function ServicePage({ data, submit, preview }: Props) {
           if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0) { event.preventDefault(); start(serviceDescription(job, description)); }
         }} />)}</div> : <EmptyCard className={styles.emptyJobs} icon="edit_note" title="What needs doing?" message="Tell us about your job and we’ll get you a price." action={<Button onClick={() => input.current?.focus()}>Describe your job</Button>} />}
       </section>
+      {data.city && <section className={landing.wrap} aria-labelledby="local-heading">
+        <div className={styles.local}>
+          <div>
+            <h2 id="local-heading" className={styles.sectionTitle}>Where we work in {cityName}</h2>
+            {data.city.suburbs.length > 0 && <p>{data.city.suburbs.join(" · ")}</p>}
+          </div>
+          <dl>
+            <div><dt>Service radius</dt><dd>{data.coverage.radiusKm} km</dd></div>
+            {data.city.completedJobs !== null && <div><dt>Jobs done in {cityName}</dt><dd>{data.city.completedJobs.toLocaleString("en-NZ")}</dd></div>}
+          </dl>
+        </div>
+      </section>}
       <section className={`${landing.wrap} ${styles.how}`} aria-labelledby="service-how-heading"><h2 id="service-how-heading" className={styles.sectionTitle}>Three taps. Job sorted.</h2><div className={landing.steps}>{STEPS.map((step, i) => <article key={step.title} className={`${landing.step} tm-lift`}><span className={landing.stepIcon}><Icon name={step.icon} fill decorative /><span>{i + 1}</span></span><h3><span className={landing.desktopStep}>{i + 1}. {step.title}</span><span className={landing.phoneStep}>{step.short ?? step.title}</span></h3><p>{step.text}</p></article>)}</div></section>
       {data.reviewsUnavailable ? <section className={landing.wrap} aria-label="Reviews"><ErrorState title="Couldn’t load reviews." onRetry={() => router.refresh()} /></section> : data.reviews.length > 0 && <section className={landing.reviews} aria-labelledby="service-reviews-heading"><div className={landing.wrap}><h2 id="service-reviews-heading">Getting it sorted</h2><div className={landing.reviewGrid}>{data.reviews.map((review) => <article className={landing.review} key={review.id}><StarRating value={review.rating} showValue={false} /><blockquote>“{review.comment}”</blockquote><div><Avatar name={review.name} size="sm" decorative /><b>{review.name}</b></div></article>)}</div></div></section>}
       <section className={landing.final} aria-labelledby="service-cta-heading"><div className={`${landing.wrap} ${styles.cta}`}><h2 id="service-cta-heading">What needs doing?</h2><Button variant="hero" onClick={() => start()}>Post a job</Button></div></section>
     </>}
-    <Dialog open={locationOpen} onClose={() => setLocationOpen(false)} title="Location" footer={<Button onClick={() => { setLocation({ label: query.trim() || data.coverage.name, point: query === location.label ? location.point : null }); setLocationOpen(false); }}>Use location</Button>}>
+    <Dialog open={locationOpen} onClose={() => setLocationOpen(false)} title="Location" footer={<Button onClick={() => { setLocation({ label: query.trim() || cityName, point: query === location.label ? location.point : null }); setLocationOpen(false); }}>Use location</Button>}>
       <AddressField label="Town or suburb" value={query} maxLength={LANDING_LOCATION_MAX} placeholder="Town or suburb" status={lookup.status} suggestions={lookup.result?.mode === "search" ? lookup.result.suggestions : []} lookupError="Search unavailable. Enter your location." onQueryChange={(value) => { setQuery(value); setLookup({ status: "idle" }); }} onSelect={(place) => {
         const match = lookup.result?.mode === "search" ? lookup.result.suggestions.find((item) => item.id === place.id) : undefined;
         if (match) { setLocation({ label: match.city || match.label, point: match.point }); setQuery(match.city || match.label); setLocationOpen(false); }
