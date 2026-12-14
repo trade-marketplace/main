@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { searchSuggestionHref } from "@/lib/global-search";
 import { globalSearch } from "@/server/global-search";
 import type { PrismaClient } from "@/generated/prisma/client";
 
@@ -16,6 +17,19 @@ const findMany = vi.fn(async () => [
 const db = { job: { findMany } } as unknown as Pick<PrismaClient, "job">;
 
 describe("global search", () => {
+  it("carries only bounded My jobs filters into customer job suggestions", () => {
+    const result = { title: job.title, jobNumber: job.jobNumber, href: "/jobs/mine" };
+    const list = "/dashboard?tab=done&q=tap%20%26%20sink&page=2&next=https://foreign.test";
+    const url = new URL(searchSuggestionHref(result, true, list), "https://customer.test");
+    expect(url.pathname).toBe(result.href);
+    expect([...url.searchParams]).toEqual([["from", "/dashboard?tab=done&q=tap+%26+sink&page=2"]]);
+    expect(searchSuggestionHref(result, true, "/dashboard")).toBe("/jobs/mine?from=%2Fdashboard");
+    expect(searchSuggestionHref(result, true, "/messages?q=private")).toBe(result.href);
+    expect(searchSuggestionHref(result, false, list)).toBe(result.href);
+    const help = { title: "Posting a job", href: "/help/posting-a-job" };
+    expect(searchSuggestionHref(help, true, list)).toBe(help.href);
+  });
+
   it("restricts suggestions to each viewer and to a minimal label and destination", async () => {
     for (const viewer of [customer, trade]) {
       const items = await globalSearch(db, viewer, " TM-01005 ");

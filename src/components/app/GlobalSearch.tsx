@@ -7,16 +7,16 @@ import { Button, IconButton } from "@/components/Button";
 import { Icon } from "@/components/Icon";
 import { LiveMessage, SkeletonText, useOnlineStatus } from "@/components/feedback";
 import { TextField } from "@/components/forms";
-import { SEARCH_LIMIT, type SearchPreview, type SearchSuggestion } from "@/lib/global-search";
+import { SEARCH_LIMIT, searchSuggestionHref, type SearchPreview, type SearchSuggestion } from "@/lib/global-search";
 import { MOTION_MS } from "@/lib/motion/timings";
 import { canFocusQueueSearch } from "@/lib/office-queues";
 import { searchAction } from "@/server/global-search-action";
 import styles from "./global-search.module.css";
 
 const label = "Search your jobs and help";
-type SearchProps = { preview?: SearchPreview };
+type SearchProps = { customer: boolean; preview?: SearchPreview };
 
-export function GlobalSearch({ preview }: SearchProps) {
+export function GlobalSearch({ customer, preview }: SearchProps) {
   const [open, setOpen] = useState(Boolean(preview?.state));
   const host = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -55,12 +55,12 @@ export function GlobalSearch({ preview }: SearchProps) {
         <Icon name="search" decorative size="sm" />
         <span>{label}</span><kbd>/</kbd>
       </button>
-      {open && <SearchField preview={preview} dismiss={dismiss} navigate={() => setOpen(false)} />}
+      {open && <SearchField customer={customer} preview={preview} dismiss={dismiss} navigate={() => setOpen(false)} />}
     </div>
   );
 }
 
-function SearchField({ preview, dismiss, navigate }: SearchProps & { dismiss: () => void; navigate: () => void }) {
+function SearchField({ customer, preview, dismiss, navigate }: SearchProps & { dismiss: () => void; navigate: () => void }) {
   const router = useRouter();
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -102,7 +102,7 @@ function SearchField({ preview, dismiss, navigate }: SearchProps & { dismiss: ()
 
   function choose(item: SearchSuggestion) {
     navigate();
-    router.push(item.href);
+    router.push(searchSuggestionHref(item, customer, window.location.pathname + window.location.search));
   }
   function key(event: KeyboardEvent<HTMLInputElement>) {
     if (event.nativeEvent.isComposing || !items.length) return;

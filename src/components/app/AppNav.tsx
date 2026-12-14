@@ -182,7 +182,7 @@ export function AppHeader({ viewer, preview }: NavProps) {
         />
       </nav>
       <div className={styles.headerEnd}>
-        <GlobalSearch preview={search} />
+        <GlobalSearch customer={customer} preview={search} />
         {customer && (
           <Button href={previewHref(preview, POST_JOB_PATH)} size="sm" width="auto" icon="add" className={styles.postJob}>
             Post a job
@@ -197,7 +197,7 @@ export function AppHeader({ viewer, preview }: NavProps) {
       <header className={styles.mobileHeader}>
         <div className={styles.mobileStart}>
           <AccountMenu viewer={viewer} compact defaultOpen={preview?.menuOpen} preview={Boolean(preview)} />
-          <GlobalSearch preview={search} />
+          <GlobalSearch customer={customer} preview={search} />
         </div>
         <Link href={previewHref(preview, "/")} className={styles.logo} aria-label="Trade Marketplace home"><Wordmark label={null} className={styles.logoMark} /></Link>
         <div className={styles.mobileEnd}>
