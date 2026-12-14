@@ -4,7 +4,17 @@ set -euo pipefail
 reports="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/trade-lighthouse"
 mkdir -p "$reports"
 origin=http://127.0.0.1:3223
-export CHROME_PATH="${PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH:-$(node -p 'require("playwright").chromium.executablePath()')}"
+
+# Ubuntu's AppArmor policy allows the installed Chrome to use its sandbox. A Playwright
+# download under the runner's home directory may be denied when Lighthouse launches it.
+CHROME_PATH="${CHROME_PATH:-${PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH:-}}"
+if [[ -z "$CHROME_PATH" ]]; then
+  CHROME_PATH=$(command -v google-chrome || command -v google-chrome-stable || node -p 'require("playwright").chromium.executablePath()')
+fi
+export CHROME_PATH
+echo "Lighthouse browser: $CHROME_PATH"
+"$CHROME_PATH" --version
+
 SCREENSHOT_DEV_PAGES=1 DATABASE_URL='' DIRECT_URL='' NEXT_PUBLIC_SUPABASE_URL='' \
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY='' RESEND_API_KEY='' \
   node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3223 &
