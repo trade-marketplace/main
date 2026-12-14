@@ -4,7 +4,7 @@
 // AppHeader, from 1024px: web.css .w-appnav (mockups w-c-home, w-t-board). Forest, 68px, sticky. Logo, the
 // "Tradie" flag in trade mode, the section links with icons, then "Post a job" (customers), the bell with its
 // unread count and the avatar menu. The current link has a bar in the signature colour that slides to the new one
-// (M16). Global search (#243) will sit before "Post a job".
+// (M16). Global search (#243) sits before "Post a job".
 //
 // BottomNav, under 1024px: components.css .tm-nav (screens.html cus-home, tr-home). Five icons, names for screen
 // readers only, 64px plus the phone's safe area. The current one is filled with a 3px action-colour bar on top that
@@ -27,6 +27,8 @@ import { logOutAction } from "@/server/auth/actions";
 
 import { NotificationBell } from "@/components/notifications/NotificationInbox";
 
+import { GlobalSearch } from "./GlobalSearch";
+import type { SearchPreview } from "@/lib/global-search";
 import { NavCount } from "./NavCount";
 import { PointsBalance } from "./PointsBalance";
 export { NavCount } from "./NavCount";
@@ -53,7 +55,7 @@ import styles from "./app.module.css";
  * Dev previews: `at` is the page the nav treats as current ("/jobs?view=all"); every nav link goes to `base` with
  * `at` set to where it would have gone, so clicking moves the bar without leaving the preview.
  */
-export type NavPreview = { at: string; base: string; menuOpen?: boolean; notificationsOpen?: boolean };
+export type NavPreview = { at: string; base: string; menuOpen?: boolean; notificationsOpen?: boolean; search?: SearchPreview };
 
 type Location = { pathname: string | null; view: string | null };
 
@@ -163,6 +165,7 @@ function TopLinks({ links, current, viewer, preview }: { links: readonly AppLink
 export function AppHeader({ viewer, preview }: NavProps) {
   const links = TOP_NAV[viewer.role];
   const customer = viewer.role === "CUSTOMER";
+  const search = preview ? preview.search ?? { suggestions: [] } : undefined;
   return (
     <>
     <header className={styles.header}>
@@ -179,6 +182,7 @@ export function AppHeader({ viewer, preview }: NavProps) {
         />
       </nav>
       <div className={styles.headerEnd}>
+        <GlobalSearch customer={customer} preview={search} />
         {customer && (
           <Button href={previewHref(preview, POST_JOB_PATH)} size="sm" width="auto" icon="add" className={styles.postJob}>
             Post a job
@@ -191,7 +195,10 @@ export function AppHeader({ viewer, preview }: NavProps) {
     </header>
     <WithLocation preview={preview} render={({ pathname }) => isFullScreenFlow(pathname) ? null : (
       <header className={styles.mobileHeader}>
-        <AccountMenu viewer={viewer} compact defaultOpen={preview?.menuOpen} preview={Boolean(preview)} />
+        <div className={styles.mobileStart}>
+          <AccountMenu viewer={viewer} compact defaultOpen={preview?.menuOpen} preview={Boolean(preview)} />
+          <GlobalSearch customer={customer} preview={search} />
+        </div>
         <Link href={previewHref(preview, "/")} className={styles.logo} aria-label="Trade Marketplace home"><Wordmark label={null} className={styles.logoMark} /></Link>
         <div className={styles.mobileEnd}>
           {viewer.points !== undefined && <PointsBalance points={viewer.points} />}

@@ -53,7 +53,8 @@
 .header { display: none; }
 .mobileHeader {
   display: grid;
-  grid-template-columns: minmax(var(--trade-tap), 1fr) auto minmax(var(--trade-tap), 1fr);
+  position: relative;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   justify-items: center;
   min-height: var(--trade-header-h);
@@ -61,7 +62,7 @@
   background: var(--trade-forest);
   color: var(--trade-text-on-dark);
 }
-.mobileHeader .logoMark { width: 94px; }
+.mobileHeader .logoMark { width: 94px; max-width: 100%; }
 
 @media (min-width: 1024px) {
   .mobileHeader { display: none; }
@@ -320,3 +321,12 @@
 .points { display: inline-flex; align-items: center; gap: var(--trade-space-1); padding: var(--trade-space-1) var(--trade-space-3) var(--trade-space-1) var(--trade-space-2); border-radius: var(--trade-radius-pill); background: var(--trade-gold); color: var(--trade-forest); font-weight: 800; font-size: var(--trade-fs-caption); line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mobileEnd { justify-self: end; display: flex; align-items: center; gap: var(--trade-space-2); }
 .mobileHeader > :first-child { justify-self: start; }
+
+/* Keep the centre wordmark clear of both 44px actions and a tradie's points. */
+.mobileStart { display: flex; align-items: center; }
+.mobileHeader .logo { width: min(94px, 100%); }
+@media (min-width: 1024px) and (max-width: 1259px) {
+  .header { padding-inline: var(--trade-space-4); }
+  .topNav { margin-left: var(--trade-space-2); }
+  .topLink { padding-inline: var(--trade-space-2); }
+}

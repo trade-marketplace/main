@@ -98,6 +98,28 @@ test.describe("real My work journeys", () => {
     await activate(breadcrumb().getByRole("link", { name: "My work", exact: true })); await expect(page).toHaveURL(`${app}/dashboard?tab=quotes`);
     await expect(page.getByRole("tab", { name: /^Quotes/ })).toHaveAttribute("aria-selected", "true"); await expectNoA11yViolations(page);
   });
+  test("header search returns from the workspace to the selected My work column and tab", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await login(page);
+    const onNow = page.getByRole("tab", { name: /^On now/ });
+    const quotes = page.getByRole("tab", { name: /^Quotes/ });
+    for (const [tab, query] of [[onNow, "column=on-now"], [quotes, "tab=quotes&column=on-now"]] as const) {
+      await tab.click();
+      const list = `${app}/dashboard?${query}`;
+      await expect(page).toHaveURL(list);
+      const label = "Search your jobs and help";
+      await page.getByRole("button", { name: label }).click();
+      const search = page.getByRole("combobox", { name: label });
+      await search.fill(title("own"));
+      await page.getByRole("option", { name: /Work own/ }).click();
+      await expect(page.getByRole("heading", { name: title("own"), exact: true }).first()).toBeVisible();
+      await expect(search).toHaveCount(0);
+      await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "My work" }).click();
+      await expect(page).toHaveURL(list);
+      await expect(tab).toHaveAttribute("aria-selected", "true");
+    }
+  });
+
   test("own job and readable quote links return to their same tab and phone column", async ({ page }) => {
     await login(page); await expect(page).toHaveTitle(/My work/);
     await page.getByRole("heading", { name: title("own"), exact: true }).locator("..").press("Enter");

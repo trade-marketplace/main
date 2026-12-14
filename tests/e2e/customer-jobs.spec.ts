@@ -144,6 +144,30 @@ test.describe("customer My jobs signed-in journeys", () => {
     await expect(page).toHaveURL(`${app}/dashboard?q=tap&page=2`);
     const body = await page.content(); expect(body).not.toMatch(/marginCents|workerGrossCents|onCostCents|estimates/);
   });
+  test("header search returns to the filtered My jobs list through the job breadcrumb", async ({ page }) => {
+    await signIn(page);
+    const label = "Search your jobs and help";
+    for (const [width, filters] of [[1440, "tab=done&q=tap"], [390, "q=tap&page=2"]] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      const list = `${app}/dashboard?${filters}`;
+      await page.goto(list);
+      await page.getByRole("button", { name: label }).click();
+      const search = page.getByRole("combobox", { name: label });
+      await search.fill("Customer list tap 22");
+      const result = page.getByRole("option", { name: /Customer list tap 22/ });
+      await expect(result).toBeVisible();
+      if (width === 1440) await search.press("Enter");
+      else await result.click();
+      await expect(page.getByRole("heading", { level: 1, name: "Customer list tap 22" })).toBeVisible();
+      await expect(search).toHaveCount(0);
+      await page.getByRole("main").getByRole("link", { name: "My jobs", exact: true }).click();
+      await expect(page).toHaveURL(list);
+      await expect(page.getByRole("searchbox", { name: "Search my jobs" })).toHaveValue("tap");
+      if (width === 1440) await expect(page.getByRole("tab", { name: /^Done/ })).toHaveAttribute("aria-selected", "true");
+      else await expect(page.getByRole("status").filter({ hasText: "Showing" })).toContainText("21–23 of 23");
+    }
+  });
+
   test("another customer gets their own empty list; a worker never sees customer titles or prices", async ({ page }) => {
     await signIn(page, foreign); const response = await page.goto(`${app}/dashboard`); expect(response?.status()).toBe(200);
     await expect(page.getByRole("heading", { name: "Nothing on yet." })).toBeVisible(); expect(await response!.text()).not.toContain("Customer list tap");
