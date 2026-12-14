@@ -52,6 +52,11 @@ export async function startPhotoStorageStub(port = 54318, authOptions: SecurityA
       send(404, { error: "not-found", message: "Object not found" });
     } catch { send(500, { error: "unavailable", message: "Local storage stand-in unavailable" }); }
   });
-  await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(port, "127.0.0.1", resolve); });
+  try {
+    await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(port, "127.0.0.1", resolve); });
+  } catch (error) {
+    await auth.close();
+    throw error;
+  }
   return { objects, events, auth, holdUploads(gate?: Promise<void>) { uploadGate = gate; }, async close() { server.closeAllConnections(); await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); await auth.close(); } };
 }

@@ -9,7 +9,7 @@ import { fakeCardPayment, localWholeFlow, startWholeFlowApp, wholeFlowName, whol
 
 const app = process.env.WHOLE_FLOW_E2E_APP_URL, database = process.env.WHOLE_FLOW_E2E_DATABASE_URL;
 const money = (cents: number) => new Intl.NumberFormat("en-NZ", { style: "currency", currency: "NZD" }).format(cents / 100);
-test.use({ reducedMotion: "reduce", trace: "on-first-retry", actionTimeout: 15_000, navigationTimeout: 30_000 });
+test.use({ reducedMotion: "reduce", trace: "retain-on-failure", actionTimeout: 15_000, navigationTimeout: 30_000 });
 test.describe("one real job, from posting to queued payroll", () => {
   test.skip(!app || !database, "Opt in with WHOLE_FLOW_E2E_APP_URL and a migrated, seeded disposable lane_d_191 database.");
   test.describe.configure({ mode: "serial", timeout: 240_000 });
@@ -20,14 +20,19 @@ test.describe("one real job, from posting to queued payroll", () => {
     db = new pg.Client({ connectionString: database }); await db.connect();
     const seeded = await db.query("SELECT id,role FROM profiles WHERE id=ANY($1::uuid[])", [[PEOPLE.customer.id, PEOPLE.tradie.id, PEOPLE.office.id]]);
     expect(seeded.rows).toHaveLength(3);
+    // Fail before changing any fixture records if the app or either local stand-in cannot start.
+    services = await wholeFlowServices(secret);
+    server = await startWholeFlowApp(database!);
     // An aborted earlier run's draft points at its now-closed in-memory Storage fixture. Start one fresh draft.
     await db.query("DELETE FROM job_drafts WHERE profile_id=$1", [PEOPLE.customer.id]);
     // Initial account proofs/points only. Every job, price, booking and completion is created through the UI.
     await db.query("UPDATE worker_profiles SET identity_checked_at=now(),identity_checked_by_id=$2,paused_at=NULL WHERE user_id=$1", [PEOPLE.tradie.id, PEOPLE.office.id]);
     await db.query("INSERT INTO point_entries(worker_id,delta,reason) VALUES($1,5,'OFFICE')", [PEOPLE.tradie.id]);
-    services = await wholeFlowServices(secret); server = await startWholeFlowApp(database!);
   });
-  test.afterAll(async () => { await server?.stop(); await services?.close(); await db?.end(); });
+  test.afterAll(async () => {
+    try { await server?.stop(); }
+    finally { await Promise.all([services?.close(), db?.end()]); }
+  });
 
   test("customer → office → customer payment → tradie → customer sign-off → queued payout", async ({ browser }) => {
     const title = wholeFlowName(), street = "191 Whole Flow Street", contexts: BrowserContext[] = [], external: string[] = [];
@@ -79,6 +84,8 @@ test.describe("one real job, from posting to queued payroll", () => {
         await office.goto(`${app}/admin`);
         const row = office.getByRole("table", { name: "To price", exact: true }).getByRole("row").filter({ hasText: title });
         const price = row.getByRole("link", { name: "Price it", exact: true });
+        // The office queue streams in after navigation. Choose the route only once its action is visible.
+        await expect(row.getByRole("link", { name: /^(Price it|Open)$/ })).toBeVisible();
         if (await price.count()) await price.click();
         else {
           await row.getByRole("link", { name: "Open", exact: true }).click();
