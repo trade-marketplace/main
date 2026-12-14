@@ -8,9 +8,18 @@ import { createUploadService, type UploadDb } from "@/server/files/service";
 import type { FileStore } from "@/server/files/storage";
 
 // A fake iPhone decoder: real HEVC decoding is the library's job, ours is the wiring around it.
-vi.mock("heic-decode", () => ({
-  default: async () => ({ width: 40, height: 30, data: new Uint8ClampedArray(40 * 30 * 4).fill(200) }),
+const heicDecoder = vi.hoisted(() => ({
+  all: vi.fn(),
+  decode: vi.fn(async () => ({ width: 40, height: 30, data: new Uint8ClampedArray(40 * 30 * 4).fill(200) })),
+  dispose: vi.fn(),
 }));
+vi.mock("heic-decode", () => ({ default: { all: heicDecoder.all } }));
+
+function heicFrame(width: number, height: number) {
+  heicDecoder.decode.mockClear();
+  heicDecoder.dispose.mockClear();
+  heicDecoder.all.mockResolvedValueOnce(Object.assign([{ width, height, decode: heicDecoder.decode }], { dispose: heicDecoder.dispose }));
+}
 
 const CUSTOMER = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
@@ -106,10 +115,31 @@ describe("job photos", () => {
 
   it("converts an iPhone HEIC to a web picture", async () => {
     const { service, files } = fakes();
+    heicFrame(40, 30);
     const photo = await service.addJobPhoto(customer, JOB, heic());
+    expect(heicDecoder.dispose).toHaveBeenCalledOnce();
     const saved = files.get(`photos/${photo.path}`)!;
     expect(saved.contentType).toBe("image/webp");
     expect((await sharp(saved.bytes).metadata()).format).toBe("webp");
+  });
+
+  it.each([[20_000, 20_000], [10_001, 10_000], [0, 30], [-1, 30], [40, NaN]])(
+    "refuses a HEIC header of %i × %i before decoding any pixels", async (width, height) => {
+      heicFrame(width, height);
+      const { service, store } = fakes();
+      await expect(service.addJobPhoto(customer, JOB, heic())).rejects.toMatchObject({ code: "unreadable" });
+      expect(heicDecoder.decode).not.toHaveBeenCalled();
+      expect(heicDecoder.dispose).toHaveBeenCalledOnce();
+      expect(store.put).not.toHaveBeenCalled();
+    },
+  );
+
+  it("releases HEIC handles even when decoding fails at the permitted limit", async () => {
+    heicFrame(10_000, 10_000);
+    heicDecoder.decode.mockRejectedValueOnce(new Error("bad data"));
+    await expect(fakes().service.addJobPhoto(customer, JOB, heic())).rejects.toMatchObject({ code: "unreadable" });
+    expect(heicDecoder.decode).toHaveBeenCalledOnce();
+    expect(heicDecoder.dispose).toHaveBeenCalledOnce();
   });
 
   it("rejects a file pretending to be a photo, whatever it is called", async () => {

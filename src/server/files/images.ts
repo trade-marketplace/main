@@ -47,8 +47,21 @@ export async function toWebp(input: Uint8Array, kind: FileKind, maxEdge: number)
 
 async function decodeHeic(input: Uint8Array) {
   const { default: decode } = await import("heic-decode");
-  const image = await decode({ buffer: input });
-  if (image.width * image.height > MAX_PIXELS) throw new UploadError("unreadable", MESSAGES.unreadable);
-  // Raw RGBA has no metadata at all; HEIC's Exif box is never read.
-  return sharp(Buffer.from(image.data), { raw: { width: image.width, height: image.height, channels: 4 } });
+  // all() returns lazy frames. Check the first frame before the decoder allocates its RGBA buffer.
+  const frames = await decode.all({ buffer: input });
+  try {
+    const frame = frames[0];
+    if (!frame || !Number.isSafeInteger(frame.width) || !Number.isSafeInteger(frame.height) ||
+        frame.width <= 0 || frame.height <= 0 || frame.width * frame.height > MAX_PIXELS) {
+      throw new UploadError("unreadable", MESSAGES.unreadable);
+    }
+    const { data, width, height } = await frame.decode();
+    if (width !== frame.width || height !== frame.height || data.length !== width * height * 4) {
+      throw new UploadError("unreadable", MESSAGES.unreadable);
+    }
+    // Copy raw pixels before releasing the decoder. No HEIC metadata is forwarded.
+    return sharp(Buffer.from(data), { raw: { width, height, channels: 4 } });
+  } finally {
+    frames.dispose();
+  }
 }
