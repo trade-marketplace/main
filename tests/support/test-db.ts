@@ -74,6 +74,32 @@ export function useTestSchema(testFile: string): TestSchema {
   };
 }
 
+/** Run RLS checks as a non-owner with a user's claims, or as a signed-out visitor for a null user. */
+export function useRlsTester(schema: TestSchema) {
+  beforeAll(async () => {
+    // Every worker shares the role and auth schema. Concurrent GRANTs rewrite the same catalog row (#351).
+    // Release the lock before granting access to this file's own schema or running the checks.
+    await schema.db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('tm_rls_tester', 0))`;
+      await tx.$executeRaw`
+        DO $$ BEGIN CREATE ROLE tm_rls_tester NOLOGIN;
+        EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$`;
+      await tx.$executeRaw`GRANT USAGE ON SCHEMA auth TO tm_rls_tester`;
+    });
+    await schema.db.$executeRawUnsafe(`GRANT USAGE ON SCHEMA "${schema.name}" TO tm_rls_tester`);
+    await schema.db.$executeRawUnsafe(`GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA "${schema.name}" TO tm_rls_tester`);
+  });
+
+  return function asSignedIn<T>(userId: string | null, work: (sql: (query: string) => Promise<unknown[]>) => Promise<T>) {
+    return schema.db.$transaction(async (tx) => {
+      await tx.$executeRaw`SET LOCAL ROLE tm_rls_tester`;
+      const claims = JSON.stringify(userId ? { sub: userId } : { role: "anon" });
+      await tx.$executeRaw`SELECT set_config('request.jwt.claims', ${claims}, true)`;
+      return work((query) => tx.$queryRawUnsafe(query.replaceAll("{schema}", `"${schema.name}"`)));
+    });
+  };
+}
+
 function client(url: string, schema?: string): PrismaClient {
   return createDatabaseClient(url, schema);
 }
