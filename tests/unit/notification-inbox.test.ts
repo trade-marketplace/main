@@ -18,6 +18,14 @@ const NOW = new Date("2026-10-28T00:00:00Z");
 const row = (changes: Partial<Parameters<typeof inboxItem>[0]> = {}) => ({ id: randomUUID(), type: "job.priced", payload: { jobId: "TM-1005", jobTitle: "Sub wiring" }, createdAt: NOW, readAt: null, ...changes });
 
 describe("inbox presentation boundary", () => {
+  it("routes cancellation requests by the authenticated audience, including old shared notices", () => {
+    const item = row({ type: "job.cancel_requested", payload: { jobId: "job-1", officeJobId: "other", audience: "office" } });
+    expect(inboxItem(item).href).toBe("/jobs/job-1");
+    expect(inboxItem(item, "office").href).toBe("/admin/disputes/job-1");
+    const malformed = row({ type: item.type, payload: { jobId: "../other" } });
+    expect(inboxItem(malformed, "office").href).toBe(`/notifications#${malformed.id}`);
+  });
+
   it("raises urgent posted jobs in worker pings and links expired-window requests to the owned editor", () => {
     expect(inboxItem(row({ type: "job.posted", payload: { jobId: "TM-1005", asap: true } }))).toMatchObject({ line: "ASAP · Job posted", icon: "bolt", href: "/jobs/TM-1005" });
     expect(inboxItem(row({ type: "job.reschedule_requested", payload: { jobId: "TM-1005", refreshWindows: true } }))).toMatchObject({ line: "New time requested", href: "/jobs/TM-1005/windows" });
